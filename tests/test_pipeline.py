@@ -64,3 +64,14 @@ def test_drive_step_heads_for_the_waypoint_and_stands_still_without_pose_or_rout
     assert robot.motors == (0, 0)
     main.drive(robot, (500.0, 0.0, 0.0), route, 1)  # on the last waypoint
     assert robot.motors == (0, 0)
+
+
+def test_drive_step_turns_away_when_a_sensor_sees_an_obstacle():
+    from tymioplanet.local_avoidance import Avoider
+    robot, avoider = _FakeRobot(), Avoider()
+    route = [(0.0, 0.0), (500.0, 0.0)]
+    main.drive(robot, (100.0, 0.0, 0.0), route, 1, avoider, [0, 0, 0, 0, 0, 0, 0], 0.03)
+    assert robot.motors[0] == robot.motors[1] > 0  # nothing seen: straight on
+    main.drive(robot, (100.0, 0.0, 0.0), route, 1, avoider, [0, 0, 4000, 0, 0, 0, 0], 0.03)
+    assert robot.motors[0] == -robot.motors[1]  # obstacle ahead: turning on the spot
+    assert avoider.state != "follow"

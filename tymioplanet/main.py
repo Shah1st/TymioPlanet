@@ -15,6 +15,7 @@ import time
 import cv2
 
 from . import camera, control, filtering, local_avoidance, planning, visualize
+from .datatypes import Pose
 from .vision import VisionSystem
 
 _WINDOW = "TymioPlanet"
@@ -35,6 +36,7 @@ def main():
     source = camera.open_source(args.source)
     vision_system = VisionSystem()
     pose_filter = filtering.PoseFilter()
+    avoider = local_avoidance.Avoider()
     # A webcam already paces the loop (read waits for the next frame); the others need a pause.
     key_wait_ms = 1 if isinstance(source, camera.LiveCamera) else 30
     path = None
@@ -51,25 +53,25 @@ def main():
             observation = vision_system.update(frame)
 
             now = time.monotonic()
+            dt, last_time = now - last_time, now
             if robot is not None:  # odometry: the only pose source while the camera is covered
                 sensors = robot.read_sensors()
-                pose_filter.predict(sensors["left_speed"], sensors["right_speed"], now - last_time)
-            last_time = now
+                pose_filter.predict(sensors["left_speed"], sensors["right_speed"], dt)
             pose = pose_filter.update(observation.pose) or observation.pose
             if path is None and observation.world_map is not None and pose is not None:
                 path = _plan(observation.world_map, pose)
                 index = 0
             if robot is not None:
-                index = drive(robot, pose, path, index)
-            # Local avoidance is not connected yet: local_avoidance.THYMIO_PROGRAM would be
-            # sent to the robot once, and the speeds above written to its
-            # following_left_speed / following_right_speed instead of the motor targets.
+                index = drive(robot, pose, path, index, avoider, sensors["prox_horizontal"],
+                              dt, _targets(observation.world_map))
 
             count += 1
             if args.no_view:
                 print(count, observation.camera_ok, observation.pose)
             elif frame is not None:
-                cv2.imshow(_WINDOW, visualize.render_view(frame, vision_system, observation, path))
+                note = f"avoidance: {avoider.state}" if robot is not None else ""
+                cv2.imshow(_WINDOW, visualize.render_view(frame, vision_system, observation, path,
+                                                          note))
                 key = cv2.waitKey(key_wait_ms) & 0xFF
                 if key == ord("q"):
                     break
@@ -86,17 +88,31 @@ def main():
         cv2.destroyAllWindows()
 
 
-def drive(robot, pose, path, index):
-    """One control step: wheel speeds towards the current waypoint. Returns the new index.
+def drive(robot, pose, path, index, avoider=None, prox=None, dt=0.0, targets=()):
+    """One control step. Returns the new waypoint index.
 
-    The robot stands still while there is no pose or no route.
+    The path follower gives the wheel speeds towards the current waypoint; the avoider,
+    when given with the proximity readings, overrides them while an obstacle is in the way.
+    The robot stands still while there is no pose or no route, and at the end of the route.
     """
     if pose is None or not path:
         robot.set_motors(0, 0)
         return index
-    left, right, index, _ = control.follow_path_step(pose, path, index)
+    if isinstance(pose, Pose):
+        pose = (pose.x_mm, pose.y_mm, pose.theta_rad)
+    left, right, index, done = control.follow_path_step(pose, path, index)
+    if avoider is not None and prox is not None and not done:
+        left, right, index = avoider.step(prox, pose, path, index, (left, right), dt, targets)
     robot.set_motors(left, right)  # both 0 once the last waypoint is reached
     return index
+
+
+def _targets(world_map):
+    """The objects the robot must drive into: [(x_mm, y_mm, radius_mm), ...]."""
+    if world_map is None:
+        return []
+    blobs = world_map.waypoints + ([world_map.home] if world_map.home else [])
+    return [(blob.x_mm, blob.y_mm, blob.radius_mm) for blob in blobs]
 
 
 def _plan(world_map, pose):
