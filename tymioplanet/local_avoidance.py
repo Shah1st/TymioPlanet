@@ -1,30 +1,161 @@
 """Local navigation: wall following around obstacles that are not on the map.
 
-main.py uses the Avoider class: a state machine run on the computer at every control step,
-driven by the five front proximity sensors. It overrides the path follower while an
-obstacle is in the way and hands back to it once the obstacle is behind the robot.
+A state machine driven by the five front proximity sensors (timer0 below):
+0 follow the path, 1 turn away, 2 follow the wall, 3 wait for the path, 4 blocked.
 
-The file also keeps the first version, written to run on the Thymio itself
-(THYMIO_PROGRAM and the event functions around it). That version is not used.
+It was written to run on the Thymio (tdmclient "%%run_python" in a notebook). Here the same
+code runs on the computer: step() calls timer0 once per control step. The lines marked
+ADDED, CHANGED or FIX are the only differences from the notebook version.
 
-Lengths here are in the unit of the path they are given (millimetres in this project).
+Lengths are in the unit of the path they are given (millimetres in this project).
 """
 
 import math
 
 from . import config
 
-# Hooks set by the main loop before the robot starts.
-get_robot_pose = None  # function returning (x, y, theta) or None: use the filter estimate
-optimal_path = []      # the planned waypoints, [(x, y), ...]
+#===========================================================================================
+# ADDED: what the notebook and the robot provided, so that the code below runs unchanged.
+#===========================================================================================
+prox_horizontal = [0, 0, 0, 0, 0, 0, 0]  # the robot's sensors, written by step()
+motor_left_target = 0                    # the robot's motors, read by step()
+motor_right_target = 0
+timer_period = [0, 0]
+_event_data = {}                         # events emitted by timer0 and not handled yet
 
-# State of the avoidance, shared by the functions below.
+get_robot_pose = None  # set by step(): function returning the latest (x, y, theta) or None
+optimal_path = []      # set by step(): the piece of route the robot is driving on
+
+# State of the avoidance on the computer side (was never initialised in the notebook).
 avoidance_active = False
 rejoin_requested = False
 exit_confirmations = 0
 hit_progress = 0.0
 avoidance_path = []
 
+
+def onevent(function):
+    return function
+
+
+def emit(event_name):
+    _event_data.setdefault(event_name, []).append([])
+
+
+def get_event_data(event_name):
+    return _event_data.get(event_name, [])
+
+
+def clear_event_data(event_name):
+    _event_data[event_name] = []
+
+
+#CETTE PARTIE SERT A LODOMETRIE, SI TU VEUX Y JETER UN COUP DOEIL TU PEUX MAIS IL Y A ENCORE DES CHOSES A GERER
+
+'''
+def update_odometry(x, y, theta, left_motor_speed, right_motor_speed, dt):
+
+    # Thymio parameters (to calibrate)
+    k_left = 0.0004
+    k_right = 0.0004
+    b = 0.095
+    calibration()
+    ###on fait tourner les moteurs à la meme vitesse sur une surface planne
+    ###pendant le déplacement on enregistre les vitesses mesurées par le robot
+    ###et on récupère grace à la caméra les positions du robot avant et après le test
+    ###à faire séparément une fois, trouver les K_r, K_l et b
+
+
+    # Formulas have been taken from slide 6 : localisation
+    # Convert motor readings to wheel linear velocities
+    v_left = k_left * left_motor_speed
+    v_right = k_right * right_motor_speed
+
+    # Wheel displacements
+    delta_s_left = v_left * dt
+    delta_s_right = v_right * dt
+
+    # Robot displacement
+    delta_s = (delta_s_right + delta_s_left) / 2
+
+    # Robot rotation
+    delta_theta = (delta_s_right - delta_s_left) / b
+
+    # Displacement in global coordinates
+    delta_x = delta_s * math.cos(theta + delta_theta / 2)
+    delta_y = delta_s * math.sin(theta + delta_theta / 2)
+
+    # Update pose
+    x += delta_x
+    y += delta_y
+    theta += delta_theta
+
+    # Normalize orientation
+    theta = (theta + math.pi) % (2 * math.pi) - math.pi
+
+    return x, y, theta
+
+
+def normalize_angle(angle):
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+
+def correct_odometry(odometry_pose, camera_pose, alpha=1.0):
+    """
+    Correct estimated robot pose using camera measurements.
+    odom_pose: (x, y, theta)
+    camera_pose: (x, y, theta)
+    alpha: correction gain between 0 and 1
+    """
+
+    x_odom, y_odom, odometry_theta = odometry_pose
+
+    x_cam, y_cam, theta_cam = camera_pose
+
+    # Position errors
+    error_x = x_cam - x_odom
+    error_y = y_cam - y_odom
+
+    # Orientation error
+    error_theta = normalize_angle(theta_cam - odometry_theta)
+
+    # Correct the estimated pose
+    x = x_odom + alpha * error_x
+    y = y_odom + alpha * error_y
+    theta = normalize_angle(odometry_theta + alpha * error_theta)
+
+    return x, y, theta
+
+
+#######################################
+Dans le code ca ferait:
+
+# Current pose estimate
+robot_pose = (robot_x, robot_y, robot_theta)
+
+# Predict pose using odometry
+robot_pose = update_odometry(*robot_pose, left_motor_speed, right_motor_speed, dt)
+
+# Correct if camera is on
+if camera_available:
+
+    camera_pose = (camera_x, camera_y, camera_theta)
+
+    robot_pose = correct_odometry(robot_pose, camera_pose, alpha = 1.0) # 1 has to be modified with the value of our choice ; or use the true kalmann filter
+
+# Update shared pose
+robot_x, robot_y, robot_theta = robot_pose
+#######################################
+'''
+
+
+
+#===========================================================================================
+#===========================================================================================
+#CLOSEST POINT ON PATH
+#===========================================================================================
+#===========================================================================================
+#===========================================================================================
 
 def closest_point_on_path(robot_x, robot_y, path):
     
@@ -53,7 +184,7 @@ def closest_point_on_path(robot_x, robot_y, path):
             continue
 
         # Projection onto the segment
-        t = ((robot_x - ax) * dx + (robot_y - ay) * dy) / (segment_length ** 2)
+        t = ((robot_x - ax) * dx + (robot_y - ay) * dy) / (segment_length ** 2)  # FIX: bracket
         t = max(0.0, min(1.0, t)) #computation of t 
 
         # Closest point
@@ -126,7 +257,6 @@ def on_event_data(node, event_name): #this function is called every single time 
     #avoidance active: indique si le notebook surveille déjà actuellement un contournement 
     #rejoin requested: indique si le notebook a déjà demandé au thymio de terminer son contournement
     #exit confirmations: C'est le compteur utilisé par check_avoidance_exit()
-    from tdmclient.notebook import clear_event_data, get_event_data  # needs the robot link
     events = get_event_data(event_name) #qd on emit("a") avec thymio, event_name = "a" 
    
     for event in events:
@@ -166,186 +296,60 @@ def on_event_data(node, event_name): #this function is called every single time 
 
 
 #===========================================================================================
-# The avoidance used by main.py: the same state machine as the robot program further down,
-# run on the computer at every control step, plus the rule for leaving the obstacle.
+# ADDED: the three functions the comments of the state machine refer to but that were not
+# written yet: check_avoidance_exit(), rejoin_path() (state 2 -> 3), resume_path() (3 -> 0).
 #===========================================================================================
 
-FOLLOW, TURN, WALL = "follow", "turn", "wall"
+def check_avoidance_exit(x, y):
+    """True once the obstacle is behind the robot.
 
-
-class Avoider:
-    """Wall following around an obstacle that is not on the map.
-
-    follow  the path follower drives. A front sensor above its threshold starts the avoidance.
-    turn    rotate on the spot, away from the side that reads stronger, until the three
-            middle sensors are clear.
-    wall    drive along the obstacle, kept on the side it was on, watched by the outer
-            sensor of that side. When it is lost (a corner), go forward half a robot length,
-            then rotate towards it until it is seen again. When it reads too close, turn
-            away by a fixed angle before going forward.
-
-    The obstacle is left when the robot is back on the straight line from where it met the
-    obstacle to its waypoint, further along than the meeting point: the obstacle is then
-    behind it (the leaving rule of the Bug2 algorithm). It is also left when the corner
-    manoeuvre finds nothing more to follow.
-
-    Distances and angles of the corner manoeuvre are integrated from the commanded wheel
-    speeds, so they do not depend on how fast the loop runs.
+    The robot is back on the path it was on when it met the obstacle, further along it than
+    the meeting point (the leaving rule of the Bug2 algorithm), for several steps in a row.
     """
+    global exit_confirmations
 
-    def __init__(self):
-        self.state = FOLLOW
-        self._direction = -1  # -1: turned right, obstacle on the left; +1: the opposite
-        self._recovery = 0  # corner manoeuvre phase, 0 = normal wall following
-        self._travel_mm = 0.0  # driven since the phase started
-        self._turned_rad = 0.0  # turned since the phase started
-        self._line = []  # meeting point, waypoint, and the next waypoint when there is one
-        self._line_index = 0  # route index of the waypoint in _line[1]
-        self._confirmations = 0
-        self._grace_s = 0.0
-
-    def step(self, prox, pose, path, index, follow_speeds, dt, targets=()):
-        """One control step. Returns (left, right, index).
-
-        prox           the proximity sensors, front five first (Thymio prox.horizontal)
-        pose           (x_mm, y_mm, theta) or None; without it only the corner rule can end
-                       the avoidance
-        path, index    the route and the waypoint being tracked
-        follow_speeds  (left, right) from the path follower, used while nothing is in the way
-        dt             seconds since the previous step
-        targets        [(x_mm, y_mm, radius_mm), ...] objects the robot must drive into
-        """
-        prox = list(prox[:5])
-        front = max(prox[1:4])
-        if self.state == FOLLOW:
-            self._grace_s = max(0.0, self._grace_s - dt)
-            side_seen = self._grace_s == 0.0 and max(prox[0], prox[4]) > config.PROX_SIDE_START
-            seen = front > config.PROX_FRONT_START or side_seen
-            if not seen or _near_a_target(pose, targets):
-                return follow_speeds[0], follow_speeds[1], index
-            self._start(prox, pose, path, index, targets)
-
-        if self.state == WALL and self._back_on_the_line(pose):
-            return follow_speeds[0], follow_speeds[1], self._finish()
-
-        if self.state == TURN:
-            # Far enough round when nothing is ahead and the obstacle is not too close on
-            # its side: the outer sensor looks 40 degrees forward, so a strong reading
-            # there means the robot would still drive into it.
-            if front < config.PROX_CLEAR and self._wall_sensor(prox) < config.PROX_WALL_NEAR:
-                self.state = WALL
-                self._phase(0)
-            left, right = self._rotate(self._direction, config.AVOID_TURN_SPEED)
-        if self.state == WALL:
-            left, right = self._follow_wall(prox, front)
-            if self.state == FOLLOW:  # nothing left to follow: the obstacle is passed
-                return follow_speeds[0], follow_speeds[1], index
-
-        speed = (left + right) / 2 / config.THYMIO_UNITS_PER_MM_S
-        turn_rate = (right - left) / config.THYMIO_UNITS_PER_MM_S / config.WHEELBASE_MM
-        self._travel_mm += abs(speed) * dt
-        self._turned_rad += abs(turn_rate) * dt
-        return left, right, index
-
-    def _start(self, prox, pose, path, index, targets):
-        # Turn away from the side that reads stronger; straight ahead counts as left.
-        left, right = max(prox[0], prox[1]), max(prox[3], prox[4])
-        self._direction = 1 if right > left else -1
-        self.state = TURN
-        self._confirmations = 0
-        self._line, self._line_index = [], index
-        if pose is not None and path:
-            self._line = [(pose[0], pose[1]), tuple(path[index])]
-            # An in-between waypoint may be hidden by the obstacle: then the route is
-            # rejoined on the segment after it. A target is never skipped.
-            if index < len(path) - 1 and not _is_target(path[index], targets):
-                self._line.append(tuple(path[index + 1]))
-
-    def _back_on_the_line(self, pose):
-        if pose is None or not self._line:
-            return False
-        distance, progress, _, segment = closest_point_on_path(pose[0], pose[1], self._line)
-        if (segment >= 0 and distance < config.REJOIN_DISTANCE_MM
-                and progress > config.REJOIN_MIN_PROGRESS_MM):
-            self._confirmations += 1
-        else:
-            self._confirmations = 0
-        if self._confirmations < config.REJOIN_CONFIRMATIONS:
-            return False
-        self._line_index += segment  # on the second segment the first waypoint is behind
-        return True
-
-    def _finish(self):
-        self.state = FOLLOW
-        self._grace_s = config.REJOIN_GRACE_S
-        return self._line_index
-
-    def _phase(self, recovery):
-        self._recovery = recovery
-        self._travel_mm = 0.0
-        self._turned_rad = 0.0
-
-    @staticmethod
-    def _rotate(direction, speed):
-        """Wheel speeds turning on the spot: direction +1 to the left, -1 to the right."""
-        return -direction * speed, direction * speed
-
-    def _wall_sensor(self, prox):
-        """Reading of the outer sensor on the obstacle's side (opposite to the first turn)."""
-        return prox[4] if self._direction == 1 else prox[0]
-
-    def _follow_wall(self, prox, front):
-        wall_side = -self._direction  # +1: obstacle on the left, -1: on the right
-        wall_sensor = self._wall_sensor(prox)
-        straight = (config.AVOID_WALL_SPEED, config.AVOID_WALL_SPEED)
-        away = self._rotate(self._direction, config.AVOID_TURN_SPEED)
-
-        if front > config.PROX_FRONT_START:  # something ahead: turn away until it is clear
-            self._phase(0)
-            return away
-        if self._recovery == 3:  # too close: a fixed turn away, then forward
-            if self._turned_rad >= config.TOO_CLOSE_TURN_RAD:
-                self._phase(1)
-                return straight
-            return away
-        if wall_sensor > config.PROX_WALL_NEAR:
-            # Turning on the spot, not steering while driving: the sensors look forward and
-            # do not see what is beside the body.
-            self._phase(3)
-            return away
-        if self._recovery == 0:
-            if wall_sensor < config.PROX_CLEAR:  # lost: the obstacle ends here, a corner
-                self._phase(1)
-            return straight
-        if wall_sensor > config.PROX_CLEAR:  # seen again, at a good distance
-            self._phase(0)
-            return straight
-        if self._recovery == 1:  # forward, so that the body clears the corner
-            if self._travel_mm >= config.CORNER_FORWARD_MM:
-                self._phase(2)
-            return straight
-        # Phase 2: rotate towards the obstacle until the sensor finds it again.
-        if self._turned_rad >= config.CORNER_SEARCH_RAD:
-            self._finish()
-            return 0, 0
-        return self._rotate(wall_side, config.AVOID_TURN_SPEED)
-
-
-def _is_target(point, targets, tolerance_mm=30.0):
-    return any(math.hypot(point[0] - x, point[1] - y) < tolerance_mm for x, y, _ in targets)
-
-
-def _near_a_target(pose, targets):
-    if pose is None:
+    if not avoidance_active or rejoin_requested:
         return False
-    return any(math.hypot(pose[0] - x, pose[1] - y) < radius + config.TARGET_FREE_MARGIN_MM
-               for x, y, radius in targets)
+
+    distance, progress, point, segment_index = closest_point_on_path(x, y, avoidance_path)
+
+    if (segment_index != -1 and distance < config.REJOIN_DISTANCE_MM
+            and progress > hit_progress + config.REJOIN_MIN_PROGRESS_MM):
+        exit_confirmations += 1
+    else:
+        exit_confirmations = 0
+
+    return exit_confirmations >= config.REJOIN_CONFIRMATIONS
 
 
-# The program below is the first version, written to run on the Thymio itself. It is not
-# used by main.py: it cannot be translated for the robot with Python 3.14, and it has no
-# way of leaving the obstacle. The Avoider above follows the same states.
-THYMIO_PROGRAM = r'''
+def rejoin_path():
+    """Asks the robot to stop following the wall: state 2 -> 3."""
+    global state, rejoin_requested
+    if state == 2:
+        state = 3
+        rejoin_requested = True
+
+
+def resume_path():
+    """The path is ready: state 3 -> 0, back to path following."""
+    global state
+    if state == 3:
+        state = 0
+        emit("avoidance_finished")
+
+
+#===========================================================================================
+# The state machine. Unchanged, except the two "following" speeds that were comments.
+#===========================================================================================
+
+
+#===========================================================================================
+#===========================================================================================
+#==================TIMER0==============================================================
+#===========================================================================================
+#===========================================================================================
+
+
 speed0 = 100       # nominal speed
 obstThrL = 10      # low obstacle threshold to switch state 1->0
 obstThrH = 20      # high obstacle threshold to switch state 0->1
@@ -360,11 +364,10 @@ obst = [0, 0, 0, 0, 0]
 timer_period[0] = 10
 
 
-# Set from the computer at every control step (path follower output, Thymio units):
-following_left_speed = 0
-following_right_speed = 0
-# Not used yet: 1 while the camera sees the field (Observation.camera_ok), 0 when hidden.
-camera_state = 1
+#VARIABLES TO BE PROVIDED BY OTHERS:
+#camera_state = 0 ; #allows to know if camera is hidden
+following_left_speed = 0   # CHANGED: was a comment; written by step() at every control step
+following_right_speed = 0  # CHANGED: was a comment; written by step() at every control step
 
 #wall-following parameters
 wall_speed = 60
@@ -392,9 +395,13 @@ wall_counter = 0
 wall_seen = 0
 
 # Values to calibrate experimentally
+# ADDED NOTE: step() recomputes these three at every control step from the real loop
+# period, so that they stay half a robot length and 45 degrees whatever the loop rate.
 half_length_cycles = 30
 turn_45_cycles = 20
 search_limit = 150
+turn_away_cycles = 20  # ADDED: length of the new phase 5, also recomputed by step()
+obstThrClose = 1000
 
 clear_corner_speed = 25
 corner_turn_speed = 35
@@ -467,7 +474,8 @@ def timer0():
             # Reset corner recovery
             wall_recovery = 0
             wall_counter = 0
-            wall_seen = 0
+            wall_seen = 1  # CHANGED: was 0. With 0, a wall the side sensor had not seen yet
+                           # was never looked for: the robot drove straight on for ever.
             emit("avoidance_started")
 
     elif state == 1:
@@ -532,7 +540,16 @@ def timer0():
             if wall_sensor > obstThrL: #enregistrer que le robot a déjà detecté un mur
                 wall_seen = 1
 
-            if wall_sensor > obstThrH: #correction de suivi de mur
+            # ADDED: much too close. The correction below steers away while driving, but
+            # the sensors do not see what is beside the body, so first turn on the spot.
+            if wall_sensor > obstThrClose:
+                wall_recovery = 5
+                wall_counter = 0
+
+                motor_left_target = -direction * turn_speed
+                motor_right_target = direction * turn_speed
+
+            elif wall_sensor > obstThrH: #correction de suivi de mur  # CHANGED: if -> elif
                 motor_left_target = wall_speed + wall_side * wall_correction
                 motor_right_target = wall_speed - wall_side * wall_correction
 
@@ -586,6 +603,12 @@ def timer0():
                 wall_recovery = 3 #2e avance de demi longueur
                 wall_counter = 0
 
+            # ADDED: the wall is seen again before the 45 degrees are done: stop turning
+            # towards it, otherwise the front of the robot swings into it.
+            if wall_sensor > obstThrH:
+                wall_recovery = 0
+                wall_counter = 0
+
 # PHASE 3: FORWARD HALF LENGTH
         elif wall_recovery == 3:
             wall_counter += 1
@@ -623,8 +646,98 @@ def timer0():
                 motor_left_target = -wall_side * corner_turn_speed
                 motor_right_target = wall_side * corner_turn_speed
 
+ # ADDED PHASE 5: TOO CLOSE, TURN AWAY THEN GO FORWARD (PHASE 1)
+        elif wall_recovery == 5:
+            wall_counter += 1
+
+            motor_left_target = -direction * turn_speed
+            motor_right_target = direction * turn_speed
+
+            if wall_counter >= turn_away_cycles:
+                wall_recovery = 1
+                wall_counter = 0
+
     else:
         # State 3 or 4
         motor_left_target = 0
         motor_right_target = 0
-'''
+
+
+#===========================================================================================
+# ADDED: the entry point for main.py.
+#===========================================================================================
+
+def step(prox, pose, path, index, follow_speeds, dt, targets=()):
+    """One control step. Returns (left, right, index) for the motors and the path follower.
+
+    prox           the proximity sensors, front five first (Thymio prox.horizontal)
+    pose           (x_mm, y_mm, theta) or None
+    path, index    the route and the waypoint being tracked
+    follow_speeds  (left, right) from the path follower, applied in state 0
+    dt             seconds since the previous step
+    targets        [(x_mm, y_mm, radius_mm), ...] objects the robot must drive into
+    """
+    global prox_horizontal, following_left_speed, following_right_speed
+    global get_robot_pose, optimal_path, state
+    global half_length_cycles, turn_45_cycles, search_limit, turn_away_cycles
+
+    # The robot has to drive into the planets and Earth: no avoidance next to them.
+    if state == 0 and _near_a_target(pose, targets):
+        return follow_speeds[0], follow_speeds[1], index
+
+    prox_horizontal = list(prox)
+    following_left_speed, following_right_speed = follow_speeds
+    get_robot_pose = lambda: pose  # noqa: E731
+    if state == 0 and pose is not None and path:
+        # The piece of route used to decide when the obstacle is passed: from here to the
+        # waypoint, and on to the next one when this one could be hidden by the obstacle.
+        optimal_path = [(pose[0], pose[1]), tuple(path[index])]
+        if index < len(path) - 1 and not _is_target(path[index], targets):
+            optimal_path.append(tuple(path[index + 1]))
+
+    # The counters of the corner manoeuvre count calls of timer0; turn the distances into
+    # numbers of calls for the present loop period.
+    period = max(dt, 1e-3)
+    forward_mm_s = clear_corner_speed / config.THYMIO_UNITS_PER_MM_S
+    turn_rad_s = 2 * corner_turn_speed / config.THYMIO_UNITS_PER_MM_S / config.WHEELBASE_MM
+    half_length_cycles = max(1, round(config.CORNER_FORWARD_MM / forward_mm_s / period))
+    turn_45_cycles = max(1, round(math.radians(45) / turn_rad_s / period))
+    search_limit = round(7.5 * turn_45_cycles)  # the notebook's ratio, 150 to 20
+    away_rad_s = 2 * turn_speed / config.THYMIO_UNITS_PER_MM_S / config.WHEELBASE_MM
+    turn_away_cycles = max(1, round(config.TOO_CLOSE_TURN_RAD / away_rad_s / period))
+
+    timer0()
+
+    for event_name in list(_event_data):
+        if _event_data[event_name]:
+            on_event_data(None, event_name)
+
+    if state == 2 and pose is not None and check_avoidance_exit(pose[0], pose[1]):
+        # Which segment of the piece of route the robot is back on: on the second one, the
+        # waypoint in between is behind it.
+        segment_index = closest_point_on_path(pose[0], pose[1], avoidance_path)[3]
+        index = min(index + segment_index, len(path) - 1)
+        rejoin_path()
+        resume_path()  # nothing to plan again: the route has not changed
+
+    return motor_left_target, motor_right_target, index
+
+
+def reset():
+    """Back to path following, as when the program starts."""
+    global state, direction, wall_recovery, wall_counter, wall_seen
+    global avoidance_active, rejoin_requested, exit_confirmations
+    state, direction, wall_recovery, wall_counter, wall_seen = 0, 0, 0, 0, 0
+    avoidance_active, rejoin_requested, exit_confirmations = False, False, 0
+    _event_data.clear()
+
+
+def _is_target(point, targets, tolerance_mm=30.0):
+    return any(math.hypot(point[0] - x, point[1] - y) < tolerance_mm for x, y, _ in targets)
+
+
+def _near_a_target(pose, targets):
+    if pose is None:
+        return False
+    return any(math.hypot(pose[0] - x, pose[1] - y) < radius + config.TARGET_FREE_MARGIN_MM
+               for x, y, radius in targets)

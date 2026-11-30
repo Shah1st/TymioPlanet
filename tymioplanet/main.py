@@ -19,6 +19,7 @@ from .datatypes import Pose
 from .vision import VisionSystem
 
 _WINDOW = "TymioPlanet"
+_STATES = ["follow", "turn", "wall", "wait", "blocked"]  # local_avoidance.state
 
 
 def main():
@@ -36,7 +37,7 @@ def main():
     source = camera.open_source(args.source)
     vision_system = VisionSystem()
     pose_filter = filtering.PoseFilter()
-    avoider = local_avoidance.Avoider()
+    local_avoidance.reset()
     # A webcam already paces the loop (read waits for the next frame); the others need a pause.
     key_wait_ms = 1 if isinstance(source, camera.LiveCamera) else 30
     path = None
@@ -62,14 +63,14 @@ def main():
                 path = _plan(observation.world_map, pose)
                 index = 0
             if robot is not None:
-                index = drive(robot, pose, path, index, avoider, sensors["prox_horizontal"],
-                              dt, _targets(observation.world_map))
+                index = drive(robot, pose, path, index, sensors["prox_horizontal"], dt,
+                              _targets(observation.world_map))
 
             count += 1
             if args.no_view:
                 print(count, observation.camera_ok, observation.pose)
             elif frame is not None:
-                note = f"avoidance: {avoider.state}" if robot is not None else ""
+                note = f"avoidance: {_STATES[local_avoidance.state]}" if robot is not None else ""
                 cv2.imshow(_WINDOW, visualize.render_view(frame, vision_system, observation, path,
                                                           note))
                 key = cv2.waitKey(key_wait_ms) & 0xFF
@@ -88,11 +89,11 @@ def main():
         cv2.destroyAllWindows()
 
 
-def drive(robot, pose, path, index, avoider=None, prox=None, dt=0.0, targets=()):
+def drive(robot, pose, path, index, prox=None, dt=0.0, targets=()):
     """One control step. Returns the new waypoint index.
 
-    The path follower gives the wheel speeds towards the current waypoint; the avoider,
-    when given with the proximity readings, overrides them while an obstacle is in the way.
+    The path follower gives the wheel speeds towards the current waypoint; local avoidance,
+    when the proximity readings are given, overrides them while an obstacle is in the way.
     The robot stands still while there is no pose or no route, and at the end of the route.
     """
     if pose is None or not path:
@@ -101,8 +102,9 @@ def drive(robot, pose, path, index, avoider=None, prox=None, dt=0.0, targets=())
     if isinstance(pose, Pose):
         pose = (pose.x_mm, pose.y_mm, pose.theta_rad)
     left, right, index, done = control.follow_path_step(pose, path, index)
-    if avoider is not None and prox is not None and not done:
-        left, right, index = avoider.step(prox, pose, path, index, (left, right), dt, targets)
+    if prox is not None and not done:
+        left, right, index = local_avoidance.step(prox, pose, path, index, (left, right), dt,
+                                                  targets)
     robot.set_motors(left, right)  # both 0 once the last waypoint is reached
     return index
 

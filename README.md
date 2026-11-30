@@ -19,8 +19,8 @@ added later are not put on the map, the robot avoids them with its own sensors.
 
 With `--robot` the Thymio drives the planned route. Not yet tried on the real field with the
 camera. Objects that are not on the map are avoided with the proximity sensors; the status
-line shows `avoidance: follow`, `turn` or `wall`. The sensor thresholds (`PROX_...` in
-`config.py`) are first guesses and have to be tuned on the robot.
+line shows `avoidance: follow`, `turn`, `wall` or `blocked`. The sensor thresholds
+(`obstThr...` in `local_avoidance.py`) have to be tuned on the robot.
 
 ## Run
 
