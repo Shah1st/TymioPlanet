@@ -25,11 +25,18 @@ step 2. On macOS or Linux use `python3`.
 ```
 git clone https://github.com/Shah1st/TymioPlanet.git
 cd TymioPlanet
-git checkout robot-link
 ```
 
-`git checkout robot-link` is needed only until that branch is merged into `main`. After the
-merge, use `main`: `git checkout main`, then `git pull`.
+Everything is on the `main` branch.
+
+**If the laptop already has the folder**, update it instead of cloning again:
+
+```
+git checkout main
+git pull
+```
+
+Then run the `pip install` line below once more, in case a library was added.
 
 Create the project's Python environment and install the libraries:
 
@@ -75,6 +82,16 @@ Keys in the window: `q` quit (the wheels stop), `m` retake the map.
 1. Plug in the wireless dongle or the USB cable and switch the Thymio on.
 2. Open Thymio Suite and leave it open. Do not open the robot in one of its editors.
 3. For driving: the camera is above the field and sees all four corner tags and the robot tag.
+
+## Covering the camera
+
+The robot keeps driving when the camera is covered. From the wheel speeds it estimates where
+it is (odometry), and it takes the camera pose again as soon as the camera is uncovered.
+
+- The camera must see the field once at the start: the map and the first pose come from it.
+- Covered, the estimate drifts more and more, so keep the cover short (a few seconds).
+- The status line under the picture shows `camera: COVERED` meanwhile.
+- Without `--robot` there are no wheel speeds, so nothing is estimated while covered.
 
 ## If something goes wrong
 
