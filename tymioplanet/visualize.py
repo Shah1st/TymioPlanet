@@ -16,10 +16,11 @@ _STRIP_HEIGHT = 32
 _GREEN, _BLUE, _RED, _ORANGE = (60, 180, 60), (220, 90, 30), (40, 40, 220), (0, 140, 255)
 
 
-def render_view(frame, vision_system, observation, path_mm=None):
+def render_view(frame, vision_system, observation, path_mm=None, note=""):
     """One BGR image with the three panels and a status strip.
 
     path_mm: optional list of (x, y) world points from the planner, drawn on the grid.
+    note: optional extra text for the end of the status strip.
     """
     panels = [_camera_panel(frame, vision_system.view)]
     if vision_system.view is not None and observation.world_map is not None:
@@ -28,7 +29,7 @@ def render_view(frame, vision_system, observation, path_mm=None):
     panels = [_fit_height(panel) for panel in panels]
     row = np.hstack(panels)
     strip = np.full((_STRIP_HEIGHT, row.shape[1], 3), 30, dtype=np.uint8)
-    cv2.putText(strip, _status(observation), (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
+    cv2.putText(strip, _status(observation) + (f"    {note}" if note else ""), (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
                 (230, 230, 230), 1, cv2.LINE_AA)
     return np.vstack([row, strip])
 

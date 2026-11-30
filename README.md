@@ -13,12 +13,14 @@ added later are not put on the map, the robot avoids them with its own sensors.
 |---|---|---|
 | Vision: robot pose and grid map | `field`, `markers`, `colors`, `grid`, `vision` | done, tested on synthetic images |
 | Global navigation | `planning.py` | Dijkstra on the grid plus visiting order; `plan_route(world_map, pose)` is wired into `main.py` |
-| Local navigation | `local_avoidance.py` | wall-following program for the robot, not yet run on it; leaving the wall and rejoining the path is missing |
+| Local navigation | `local_avoidance.py` | wall following with the front proximity sensors, then back onto the route; tested in simulation, thresholds not yet tuned on the robot |
 | Filtering | `filtering.py` | extended Kalman filter, tested in simulation; noise values not yet measured |
 | Motion control | `control.py` | path follower, tested in simulation; robot link (`Thymio`) tested on the robot |
 
 With `--robot` the Thymio drives the planned route. Not yet tried on the real field with the
-camera, and local avoidance is not connected, so the robot does not react to its sensors yet.
+camera. Objects that are not on the map are avoided with the proximity sensors; the status
+line shows `avoidance: follow`, `turn` or `wall`. The sensor thresholds (`PROX_...` in
+`config.py`) are first guesses and have to be tuned on the robot.
 
 ## Run
 
