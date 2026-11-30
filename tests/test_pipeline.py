@@ -67,11 +67,13 @@ def test_drive_step_heads_for_the_waypoint_and_stands_still_without_pose_or_rout
 
 
 def test_drive_step_turns_away_when_a_sensor_sees_an_obstacle():
-    from tymioplanet.local_avoidance import Avoider
-    robot, avoider = _FakeRobot(), Avoider()
+    from tymioplanet import local_avoidance
+    local_avoidance.reset()
+    robot = _FakeRobot()
     route = [(0.0, 0.0), (500.0, 0.0)]
-    main.drive(robot, (100.0, 0.0, 0.0), route, 1, avoider, [0, 0, 0, 0, 0, 0, 0], 0.03)
+    main.drive(robot, (100.0, 0.0, 0.0), route, 1, [0, 0, 0, 0, 0, 0, 0], 0.03)
     assert robot.motors[0] == robot.motors[1] > 0  # nothing seen: straight on
-    main.drive(robot, (100.0, 0.0, 0.0), route, 1, avoider, [0, 0, 4000, 0, 0, 0, 0], 0.03)
+    main.drive(robot, (100.0, 0.0, 0.0), route, 1, [0, 0, 4000, 0, 0, 0, 0], 0.03)
     assert robot.motors[0] == -robot.motors[1]  # obstacle ahead: turning on the spot
-    assert avoider.state != "follow"
+    assert local_avoidance.state == 1
+    local_avoidance.reset()

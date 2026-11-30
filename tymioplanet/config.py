@@ -53,28 +53,16 @@ WHEELBASE_MM = 94.0  # distance between the wheels
 # the course Kalman exercise (LAB 8) measured 0.43478 mm/s per unit, i.e. 2.3.
 THYMIO_UNITS_PER_MM_S = 2.5
 
-# --- Local avoidance (front proximity sensors: 0 = nothing seen, about 4500 = touching) ---
-# Not yet tuned on the robot: check the values printed by `python -m tymioplanet.control`
-# with an obstacle at the distance where the robot should react.
-PROX_FRONT_START = 1500  # one of the three middle sensors above this starts the avoidance
-PROX_SIDE_START = 3000  # an outer sensor above this starts it too (object very close)
-PROX_CLEAR = 500  # below this a sensor sees nothing worth reacting to
-PROX_WALL_NEAR = 1500  # the sensor on the obstacle's side above this: too close, turn away
+# --- Local avoidance (the sensor thresholds and speeds are in local_avoidance.py) ---
 # No avoidance this close to a planet or to Earth: the robot has to drive into them.
 TARGET_FREE_MARGIN_MM = 120.0
-# Wheel speeds while avoiding, in Thymio units.
-AVOID_TURN_SPEED = 100  # turning on the spot
-AVOID_WALL_SPEED = 150  # driving along the obstacle
-# Corner manoeuvre once the obstacle is lost from the side sensor.
-CORNER_FORWARD_MM = 55.0  # half a robot length forward, so the body clears the corner
-CORNER_SEARCH_RAD = 2.1  # then turn at most this far to find it again, else it is passed
-TOO_CLOSE_TURN_RAD = 0.5  # turn away this far when the obstacle reads too close
-# Back on the route when this close to the line towards the waypoint, and this much further
-# along it than where the obstacle was met, for this many control steps in a row.
+CORNER_FORWARD_MM = 55.0  # "half a robot length" of the corner manoeuvre
+TOO_CLOSE_TURN_RAD = 0.5  # turn away this far when the obstacle reads much too close
+# Back on the route when this close to it, and this much further along it than where the
+# obstacle was met, for this many control steps in a row.
 REJOIN_DISTANCE_MM = 30.0
 REJOIN_MIN_PROGRESS_MM = 60.0
 REJOIN_CONFIRMATIONS = 3
-REJOIN_GRACE_S = 1.0  # after rejoining, only the middle sensors can start a new avoidance
 
 # --- Pose filter ---
 # Standard deviation of the camera pose (x mm, y mm, heading rad). Placeholder values: measure

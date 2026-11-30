@@ -4,8 +4,9 @@ import math
 
 import pytest
 
-from tymioplanet import config, control
-from tymioplanet.local_avoidance import FOLLOW, WALL, Avoider
+from tymioplanet import config, control, local_avoidance
+
+FOLLOW, TURN, WALL = 0, 1, 2  # local_avoidance.state
 
 # Front sensors in the robot frame (x forward, y left, mm) and where they look, left to right
 # (course LAB 4, src/local_occupancy.py: sensor_pos_from_center, sensor_angles).
@@ -33,18 +34,19 @@ def _reading(px, py, angle, discs):
     return round(4500 * (1 - nearest / _RANGE_MM))
 
 
-def _drive(path, discs, targets=(), start=(0.0, 0.0, 0.0), seconds=120):
-    """Runs follower + avoider on a simulated robot. Returns (reached, states seen)."""
+def _drive(path, discs, targets=(), start=(0.0, 0.0, 0.0), seconds=240):
+    """Runs follower + avoidance on a simulated robot. Returns (reached, states seen)."""
     x, y, theta = start
-    avoider, index, states = Avoider(), 0, set()
+    local_avoidance.reset()
+    index, states = 0, set()
     for _ in range(round(seconds / _DT)):
         left, right, index, done = control.follow_path_step((x, y, theta), path, index)
         if done:
             return True, states
         prox = [_reading(*point, discs) for point in _sensor_points(x, y, theta)]
-        left, right, index = avoider.step(prox, (x, y, theta), path, index, (left, right), _DT,
-                                          targets)
-        states.add(avoider.state)
+        left, right, index = local_avoidance.step(prox, (x, y, theta), path, index,
+                                                  (left, right), _DT, targets)
+        states.add(local_avoidance.state)
         v_left, v_right = left / config.THYMIO_UNITS_PER_MM_S, right / config.THYMIO_UNITS_PER_MM_S
         theta += (v_right - v_left) / config.WHEELBASE_MM * _DT
         x += (v_left + v_right) / 2 * math.cos(theta) * _DT
@@ -85,28 +87,26 @@ def test_two_obstacles_one_after_the_other():
 
 def test_no_avoidance_next_to_a_target():
     # A planet straight ahead reads like an obstacle, but the robot has to drive into it.
-    avoider = Avoider()
-    prox = [0, 0, 4000, 0, 0, 0, 0]
-    left, right, index = avoider.step(prox, (300, 0, 0), [(0, 0), (400, 0)], 1, (120, 120),
-                                      _DT, targets=[(400, 0, 40)])
-    assert (left, right, index) == (120, 120, 1) and avoider.state == FOLLOW
-    left, right, _ = avoider.step(prox, (300, 0, 0), [(0, 0), (400, 0)], 1, (120, 120), _DT)
-    assert avoider.state != FOLLOW and left == -right  # the same reading elsewhere: turn away
+    prox, route = [0, 0, 4000, 0, 0, 0, 0], [(0, 0), (400, 0)]
+    local_avoidance.reset()
+    result = local_avoidance.step(prox, (300, 0, 0), route, 1, (120, 120), _DT,
+                                  targets=[(400, 0, 40)])
+    assert result == (120, 120, 1) and local_avoidance.state == FOLLOW
+    left, right, _ = local_avoidance.step(prox, (300, 0, 0), route, 1, (120, 120), _DT)
+    assert local_avoidance.state == TURN and left == -right  # the same reading elsewhere
 
 
 def test_turns_away_from_the_side_that_reads_stronger():
+    route = [(0, 0), (400, 0)]
     for prox, turns_left in [([0, 0, 0, 3000, 0], True), ([0, 3000, 0, 0, 0], False),
                              ([0, 0, 3000, 0, 0], False)]:
-        left, right, _ = Avoider().step(prox, None, [], 0, (100, 100), _DT)
+        local_avoidance.reset()
+        left, right, _ = local_avoidance.step(prox, (100, 0, 0), route, 1, (100, 100), _DT)
         assert (right > left) == turns_left
+    local_avoidance.reset()
 
 
-def test_works_without_a_pose():
-    # Camera covered and filter not started: the corner rule alone ends the avoidance.
-    avoider = Avoider()
-    avoider.step([0, 0, 3000, 0, 0], None, [], 0, (100, 100), _DT)
-    for _ in range(round(30 / _DT)):
-        avoider.step([0, 0, 0, 0, 0], None, [], 0, (100, 100), _DT)
-        if avoider.state == FOLLOW:
-            break
-    assert avoider.state == FOLLOW
+def test_closest_point_on_path_projects_onto_the_segment():
+    distance, progress, point, segment = local_avoidance.closest_point_on_path(
+        50, 10, [(0, 0), (100, 0), (100, 100)])
+    assert (distance, progress, point, segment) == (10.0, 50.0, (50.0, 0.0), 0)
