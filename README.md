@@ -7,6 +7,9 @@ returns to Earth. An overhead camera watches the field, whose corners are marked
 The camera takes one snapshot to build the map. After that it only tracks the robot; objects
 added later are not put on the map, the robot avoids them with its own sensors.
 
+The report is the notebook `TymioPlanet.ipynb`: it explains every part and runs it on a
+simulated scene, and its last section drives the real robot.
+
 ## Status
 
 | Component | Module | State |
@@ -16,6 +19,7 @@ added later are not put on the map, the robot avoids them with its own sensors.
 | Local navigation | `local_avoidance.py` | wall following with the front proximity sensors, then back onto the route; tested in simulation, thresholds not yet tuned on the robot |
 | Filtering | `filtering.py` | extended Kalman filter, tested in simulation; noise values not yet measured |
 | Motion control | `control.py` | path follower, tested in simulation; robot link (`Thymio`) tested on the robot |
+| Simulated robot | `simulation.py` | stands in for the Thymio in the tests and in the notebook |
 
 With `--robot` the Thymio drives the planned route. Not yet tried on the real field with the
 camera. Objects that are not on the map are avoided with the proximity sensors; the status
@@ -32,6 +36,7 @@ pip install -r requirements.txt
 python -m tymioplanet.main --source synthetic    no hardware needed
 python -m tymioplanet.main --source 0            webcam 0, the robot is not moved
 python -m tymioplanet.main --source 0 --robot    webcam 0, and the Thymio drives the route
+python -m jupyter notebook TymioPlanet.ipynb     the report (or open it in VS Code)
 pytest
 ```
 
