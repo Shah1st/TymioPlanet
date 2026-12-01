@@ -28,9 +28,6 @@ def segment(top_down, valid, ignore=None):
     blurred = cv2.GaussianBlur(top_down, (config.BLUR_KERNEL, config.BLUR_KERNEL), 0)
 
     lab = cv2.cvtColor(blurred, cv2.COLOR_BGR2LAB).astype(np.float32)
-    if not usable.any():
-        empty = np.zeros(valid.shape, dtype=bool)
-        return {OBSTACLE: empty, WAYPOINT: empty.copy(), HOME: empty.copy()}
     floor_colour = np.median(lab[usable], axis=0)  # the floor is the most common colour
     difference = (lab - floor_colour) * np.array([config.LIGHTNESS_WEIGHT, 1.0, 1.0], np.float32)
     is_object = (np.linalg.norm(difference, axis=2) > config.COLOR_THRESHOLD) & usable

@@ -149,8 +149,3 @@ class PoseFilter:
         if self.ekf is None:
             return None
         return Pose(*map(float, self.ekf.x))
-
-    @property
-    def covariance(self):
-        """3x3 covariance of (x mm, y mm, theta rad), or None before the first camera pose."""
-        return None if self.ekf is None else self.ekf.P

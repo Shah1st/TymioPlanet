@@ -47,7 +47,7 @@ def _run(steps, camera_visible, kidnap_at=None, seed=0):
 def test_no_estimate_before_the_first_camera_pose():
     pose_filter = PoseFilter()
     pose_filter.predict(100, 100, _DT)
-    assert pose_filter.update(None) is None and pose_filter.covariance is None
+    assert pose_filter.update(None) is None
     assert pose_filter.update(Pose(10, 20, 0.5)) == Pose(10, 20, 0.5)
 
 

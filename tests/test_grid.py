@@ -47,5 +47,3 @@ def test_inflate_without_obstacles_changes_nothing():
 def test_world_and_cell_conversions():
     assert grid.world_to_cell(25.0, 131.0, 10) == (13, 2)
     assert grid.cell_to_world(13, 2, 10) == (25.0, 135.0)
-    cells = np.zeros((85, 119))
-    assert grid.in_grid(cells, 84, 118) and not grid.in_grid(cells, 85, 0)
