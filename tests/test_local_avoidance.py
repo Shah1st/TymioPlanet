@@ -1,60 +1,30 @@
 """Local avoidance in a small simulation: a robot with five front distance sensors."""
 
-import math
-
 import pytest
 
-from tymioplanet import config, control, local_avoidance
+from tymioplanet import control, local_avoidance
+from tymioplanet.simulation import SimRobot
 
 FOLLOW, TURN, WALL = 0, 1, 2  # local_avoidance.state
-
-# Front sensors in the robot frame (x forward, y left, mm) and where they look, left to right
-# (course LAB 4, src/local_occupancy.py: sensor_pos_from_center, sensor_angles).
-_SENSORS = [(63, 49, 40), (75, 26, 20), (80, 0, 0), (75, -26, -20), (63, -49, -40)]
-_RANGE_MM = 110.0
-_BODY_HALF_WIDTH_MM = 55.0
 _DT = 1 / 30
 
 
-def _sensor_points(x, y, theta):
-    cos, sin = math.cos(theta), math.sin(theta)
-    return [(x + sx * cos - sy * sin, y + sx * sin + sy * cos, theta + math.radians(angle))
-            for sx, sy, angle in _SENSORS]
-
-
-def _reading(px, py, angle, discs):
-    """Sensor value for the nearest disc along the ray: 4500 touching, 0 out of range."""
-    nearest = _RANGE_MM
-    dx, dy = math.cos(angle), math.sin(angle)
-    for cx, cy, radius in discs:
-        along = (cx - px) * dx + (cy - py) * dy
-        across_sq = (cx - px) ** 2 + (cy - py) ** 2 - along ** 2
-        if along > 0 and across_sq < radius ** 2:
-            nearest = min(nearest, max(0.0, along - math.sqrt(radius ** 2 - across_sq)))
-    return round(4500 * (1 - nearest / _RANGE_MM))
-
-
-def _drive(path, discs, targets=(), start=(0.0, 0.0, 0.0), seconds=240):
-    """Runs follower + avoidance on a simulated robot. Returns (reached, states seen)."""
-    x, y, theta = start
+def _drive(path, discs, seconds=240):
+    """Runs follower + avoidance on the simulated robot. Returns (reached, states seen)."""
+    robot = SimRobot(0.0, 0.0, 0.0, discs)
     local_avoidance.reset()
     index, states = 0, set()
     for _ in range(round(seconds / _DT)):
-        left, right, index, done = control.follow_path_step((x, y, theta), path, index)
+        left, right, index, done = control.follow_path_step(robot.pose, path, index)
         if done:
             return True, states
-        prox = [_reading(*point, discs) for point in _sensor_points(x, y, theta)]
-        left, right, index = local_avoidance.step(prox, (x, y, theta), path, index,
-                                                  (left, right), _DT, targets)
+        prox = robot.read_sensors()["prox_horizontal"]
+        left, right, index = local_avoidance.step(prox, robot.pose, path, index,
+                                                  (left, right), _DT)
         states.add(local_avoidance.state)
-        v_left, v_right = left / config.THYMIO_UNITS_PER_MM_S, right / config.THYMIO_UNITS_PER_MM_S
-        theta += (v_right - v_left) / config.WHEELBASE_MM * _DT
-        x += (v_left + v_right) / 2 * math.cos(theta) * _DT
-        y += (v_left + v_right) / 2 * math.sin(theta) * _DT
-        for cx, cy, radius in discs:  # neither the body nor a sensor touches an obstacle
-            assert math.hypot(x - cx, y - cy) > radius + _BODY_HALF_WIDTH_MM
-            for px, py, _ in _sensor_points(x, y, theta):
-                assert math.hypot(px - cx, py - cy) > radius
+        robot.set_motors(left, right)
+        robot.advance(_DT)
+        assert robot.clearance() > 0  # neither the body nor a sensor touches an obstacle
     return False, states
 
 
@@ -94,6 +64,20 @@ def test_no_avoidance_next_to_a_target():
     assert result == (120, 120, 1) and local_avoidance.state == FOLLOW
     left, right, _ = local_avoidance.step(prox, (300, 0, 0), route, 1, (120, 120), _DT)
     assert local_avoidance.state == TURN and left == -right  # the same reading elsewhere
+
+
+def test_a_mapped_obstacle_is_ignored_on_the_route_but_not_while_going_round_something():
+    prox, route, asteroid = [0, 0, 0, 0, 3000, 0, 0], [(0, 0), (400, 0)], [(180, -90, 40)]
+    local_avoidance.reset()
+    local_avoidance.step(prox, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
+    assert local_avoidance.state == FOLLOW  # the right sensor looks at the mapped asteroid
+    local_avoidance.step(prox, (100, 0, 0), route, 1, (120, 120), _DT)
+    assert local_avoidance.state == TURN  # the same reading with nothing on the map there
+    local_avoidance.step([0] * 7, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
+    assert local_avoidance.state == WALL
+    local_avoidance.step(prox, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
+    assert local_avoidance.prox_horizontal[4] == 3000  # off the route: it counts again
+    local_avoidance.reset()
 
 
 def test_turns_away_from_the_side_that_reads_stronger():

@@ -54,7 +54,3 @@ def world_to_cell(x_mm, y_mm, cell_size_mm=config.CELL_SIZE_MM):
 def cell_to_world(row, col, cell_size_mm=config.CELL_SIZE_MM):
     """World (x_mm, y_mm) of a cell's centre."""
     return (col + 0.5) * cell_size_mm, (row + 0.5) * cell_size_mm
-
-
-def in_grid(grid, row, col):
-    return 0 <= row < grid.shape[0] and 0 <= col < grid.shape[1]

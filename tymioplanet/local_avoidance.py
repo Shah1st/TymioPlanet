@@ -32,6 +32,7 @@ rejoin_requested = False
 exit_confirmations = 0
 hit_progress = 0.0
 avoidance_path = []
+since_rejoin_s = 1e9  # seconds since the robot last came back to the route
 
 
 def onevent(function):
@@ -667,28 +668,31 @@ def timer0():
 # ADDED: the entry point for main.py.
 #===========================================================================================
 
-def step(prox, pose, path, index, follow_speeds, dt, targets=()):
+def step(prox, pose, path, index, follow_speeds, dt, targets=(), mapped=()):
     """One control step. Returns (left, right, index) for the motors and the path follower.
 
     prox           the proximity sensors, front five first (Thymio prox.horizontal)
-    pose           (x_mm, y_mm, theta) or None
+    pose           (x_mm, y_mm, theta)
     path, index    the route and the waypoint being tracked
     follow_speeds  (left, right) from the path follower, applied in state 0
     dt             seconds since the previous step
     targets        [(x_mm, y_mm, radius_mm), ...] objects the robot must drive into
+    mapped         the same for the obstacles of the map: the route already avoids them
     """
     global prox_horizontal, following_left_speed, following_right_speed
     global get_robot_pose, optimal_path, state
-    global half_length_cycles, turn_45_cycles, search_limit, turn_away_cycles
+    global half_length_cycles, turn_45_cycles, search_limit, turn_away_cycles, since_rejoin_s
 
-    # The robot has to drive into the planets and Earth: no avoidance next to them.
-    if state == 0 and _near_a_target(pose, targets):
-        return follow_speeds[0], follow_speeds[1], index
-
-    prox_horizontal = list(prox)
+    # The route keeps clear of the mapped obstacles, so they are ignored while the robot is
+    # on the route (state 0). Off the route, going round something, they count again.
+    known = list(targets) + (list(mapped) if state == 0 else [])
+    prox_horizontal = _without_known(prox, pose, known)
+    since_rejoin_s += dt
+    if state == 0 and since_rejoin_s < config.REJOIN_SIDE_QUIET_S:
+        prox_horizontal[0] = prox_horizontal[4] = 0
     following_left_speed, following_right_speed = follow_speeds
     get_robot_pose = lambda: pose  # noqa: E731
-    if state == 0 and pose is not None and path:
+    if state == 0:
         # The piece of route used to decide when the obstacle is passed: from here to the
         # waypoint, and on to the next one when this one could be hidden by the obstacle.
         optimal_path = [(pose[0], pose[1]), tuple(path[index])]
@@ -707,26 +711,34 @@ def step(prox, pose, path, index, follow_speeds, dt, targets=()):
     turn_away_cycles = max(1, round(config.TOO_CLOSE_TURN_RAD / away_rad_s / period))
 
     timer0()
+    _handle_events()
 
-    for event_name in list(_event_data):
-        if _event_data[event_name]:
-            on_event_data(None, event_name)
-
-    if state == 2 and pose is not None and check_avoidance_exit(pose[0], pose[1]):
+    if state == 2 and check_avoidance_exit(pose[0], pose[1]):
         # Which segment of the piece of route the robot is back on: on the second one, the
         # waypoint in between is behind it.
         segment_index = closest_point_on_path(pose[0], pose[1], avoidance_path)[3]
         index = min(index + segment_index, len(path) - 1)
         rejoin_path()
         resume_path()  # nothing to plan again: the route has not changed
+        since_rejoin_s = 0.0
+        # Handled now and not at the next step: there it would come after the start of a new
+        # avoidance and switch its exit check off, and the robot would circle for ever.
+        _handle_events()
 
     return motor_left_target, motor_right_target, index
+
+
+def _handle_events():
+    for event_name in list(_event_data):
+        if _event_data[event_name]:
+            on_event_data(None, event_name)
 
 
 def reset():
     """Back to path following, as when the program starts."""
     global state, direction, wall_recovery, wall_counter, wall_seen
-    global avoidance_active, rejoin_requested, exit_confirmations
+    global avoidance_active, rejoin_requested, exit_confirmations, since_rejoin_s
+    since_rejoin_s = 1e9
     state, direction, wall_recovery, wall_counter, wall_seen = 0, 0, 0, 0, 0
     avoidance_active, rejoin_requested, exit_confirmations = False, False, 0
     _event_data.clear()
@@ -736,8 +748,25 @@ def _is_target(point, targets, tolerance_mm=30.0):
     return any(math.hypot(point[0] - x, point[1] - y) < tolerance_mm for x, y, _ in targets)
 
 
-def _near_a_target(pose, targets):
-    if pose is None:
-        return False
-    return any(math.hypot(pose[0] - x, pose[1] - y) < radius + config.TARGET_FREE_MARGIN_MM
-               for x, y, radius in targets)
+def _without_known(prox, pose, discs):
+    """The readings, with 0 for every front sensor that looks at an object of the map.
+
+    The robot has to drive into the planets and Earth, and the route already keeps clear of
+    the mapped obstacles, so what a sensor sees of them needs no avoidance. A sensor looks
+    at an object when its ray meets the object's disc within the sensor's range.
+    """
+    readings = list(prox)
+    x, y, theta = pose
+    for i, (sx, sy, angle) in enumerate(config.PROX_SENSORS):
+        px = x + sx * math.cos(theta) - sy * math.sin(theta)
+        py = y + sx * math.sin(theta) + sy * math.cos(theta)
+        dx, dy = math.cos(theta + math.radians(angle)), math.sin(theta + math.radians(angle))
+        for tx, ty, radius in discs:
+            radius += config.TARGET_SEEN_MARGIN_MM
+            along = (tx - px) * dx + (ty - py) * dy
+            across_sq = (tx - px) ** 2 + (ty - py) ** 2 - along ** 2
+            if (across_sq < radius ** 2
+                    and 0 < along + math.sqrt(radius ** 2 - across_sq)
+                    and along - math.sqrt(radius ** 2 - across_sq) < config.PROX_RANGE_MM):
+                readings[i] = 0
+    return readings
