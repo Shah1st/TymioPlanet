@@ -51,7 +51,7 @@ BLUE_HUE = (90, 130)  # Earth: start and final goal
 WHEELBASE_MM = 94.0  # distance between the wheels
 # Motor units per mm/s. 2.5 is 0.4 mm/s per unit (Thymio cheat sheet: 500 = about 20 cm/s);
 # the course Kalman exercise (LAB 8) measured 0.43478 mm/s per unit, i.e. 2.3.
-THYMIO_UNITS_PER_MM_S = 2.5
+THYMIO_UNITS_PER_MM_S = 2.6
 
 # --- Local avoidance (the sensor thresholds and speeds are in local_avoidance.py) ---
 # Front proximity sensors, left to right: position in the robot frame (x forward, y left,
@@ -61,8 +61,8 @@ PROX_RANGE_MM = 130.0  # farthest object a sensor can see
 # A sensor looking at an object of the map is ignored: the robot has to drive into the
 # planets and Earth, and the route already keeps clear of the mapped obstacles.
 # The margin covers the error of the pose and of the object's radius.
-TARGET_SEEN_MARGIN_MM = 20.0
-CORNER_FORWARD_MM = 55.0  # "half a robot length" of the corner manoeuvre
+TARGET_SEEN_MARGIN_MM = 30.0
+CORNER_FORWARD_MM = 95.0  # "half a robot length" of the corner manoeuvre
 TOO_CLOSE_TURN_RAD = 0.5  # turn away this far when the obstacle reads much too close
 # Back on the route when this close to it, and this much further along it than where the
 # obstacle was met, for this many control steps in a row.
