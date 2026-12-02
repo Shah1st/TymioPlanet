@@ -73,6 +73,23 @@ The window shows the camera image, the rectified snapshot, and the occupancy gri
 Errors: "Thymio Device Manager is not running" means Thymio Suite is closed; "no Thymio
 found" means the robot is off, asleep or not paired with the dongle.
 
+## Calibrating the wheel odometry
+
+Put the robot in the middle of the field, facing along the long side, then:
+
+```
+python -m tymioplanet.record_odometry --source 0
+```
+
+The robot stands still for 3 s, then drives short moves and their reverse for about two
+minutes (`q` stops it). The program then fits the wheel values to the camera
+(`calibrate_odometry.py`), prints how far odometry alone is from the camera before and after
+the fit, and prints the lines to put in `config.py` (`WHEELBASE_MM`, `THYMIO_UNITS_PER_MM_S`,
+`CAMERA_POSE_STD`). The recording stays in the folder `calibration`;
+`--fit-only` fits it again without driving. Set `CAMERA_HEIGHT_MM` in `config.py` first:
+without it the camera sees the robot tag slightly too far out, and the fitted wheel values
+take over that error.
+
 ## Tags
 
 Five ArUco tags (dictionary `DICT_4X4_50`). Print `tags/tags_a4.pdf` at 100 % on one A4 page:
