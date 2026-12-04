@@ -31,7 +31,7 @@ TAG_OFFSET_MM = (0.0, 0.0)
 # The tag sits above the floor, so away from the point under the camera it appears shifted
 # outwards. Set the camera height to correct this; None leaves the pose uncorrected.
 TAG_HEIGHT_MM = 55.0
-CAMERA_HEIGHT_MM = None
+CAMERA_HEIGHT_MM = 1140
 
 # --- Segmentation (anything that is not floor-coloured) ---
 BLUR_KERNEL = 5  # Gaussian blur before thresholding
@@ -48,10 +48,10 @@ BLUE_HUE = (90, 130)  # Earth: start and final goal
 # Everything else (red, black, any other colour) is an obstacle.
 
 # --- Motion (shared by the path follower and the pose filter; calibrate on the real robot) ---
-WHEELBASE_MM = 94.0  # distance between the wheels
+WHEELBASE_MM = 94 # distance between the wheels / old value = 94
 # Motor units per mm/s. 2.5 is 0.4 mm/s per unit (Thymio cheat sheet: 500 = about 20 cm/s);
 # the course Kalman exercise (LAB 8) measured 0.43478 mm/s per unit, i.e. 2.3.
-THYMIO_UNITS_PER_MM_S = 2.6
+THYMIO_UNITS_PER_MM_S = 3.19
 
 # --- Local avoidance (the sensor thresholds and speeds are in local_avoidance.py) ---
 # Front proximity sensors, left to right: position in the robot frame (x forward, y left,
@@ -61,8 +61,8 @@ PROX_RANGE_MM = 130.0  # farthest object a sensor can see
 # A sensor looking at an object of the map is ignored: the robot has to drive into the
 # planets and Earth, and the route already keeps clear of the mapped obstacles.
 # The margin covers the error of the pose and of the object's radius.
-TARGET_SEEN_MARGIN_MM = 30.0
-CORNER_FORWARD_MM = 95.0  # "half a robot length" of the corner manoeuvre
+TARGET_SEEN_MARGIN_MM = 20.0
+CORNER_FORWARD_MM = 55.0  # "half a robot length" of the corner manoeuvre
 TOO_CLOSE_TURN_RAD = 0.5  # turn away this far when the obstacle reads much too close
 # Back on the route when this close to it, and this much further along it than where the
 # obstacle was met, for this many control steps in a row.
@@ -76,7 +76,7 @@ REJOIN_SIDE_QUIET_S = 2.0
 # --- Pose filter ---
 # Standard deviation of the camera pose (x mm, y mm, heading rad). Placeholder values: measure
 # them by recording the pose of a robot standing still.
-CAMERA_POSE_STD = (5.0, 5.0, 0.035)
+CAMERA_POSE_STD = (3, 3, 0.02) # old value = 5, 5, 0.035
 # The filter rejects camera poses that disagree too much with its estimate. After this many
 # rejections in a row the camera is trusted instead and the estimate restarts from it
 # (robot moved by hand, or odometry drifted while the camera was covered).
