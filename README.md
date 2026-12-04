@@ -7,8 +7,9 @@ returns to Earth. An overhead camera watches the field, whose corners are marked
 The camera takes one snapshot to build the map. After that it only tracks the robot; objects
 added later are not put on the map, the robot avoids them with its own sensors.
 
-The report is the notebook `TymioPlanet.ipynb`: it explains every part and runs it on a
-simulated scene, and its last section drives the real robot.
+The report is the notebook `TymioPlanet.ipynb`. Its figures are drawn from the recordings of
+the real robot: the latest folder in `runs/` and the folder `calibration/`. Both have to be
+committed for the notebook to run.
 
 ## Status
 
@@ -23,7 +24,7 @@ simulated scene, and its last section drives the real robot.
 
 With `--robot` the Thymio drives the planned route. Not yet tried on the real field with the
 camera. Objects that are not on the map are avoided with the proximity sensors; the status
-line shows `avoidance: follow`, `turn`, `wall` or `blocked`. The sensor thresholds
+line shows `avoidance: follow`, `turn` or `wall`. The sensor thresholds
 (`obstThr...` in `local_avoidance.py`) have to be tuned on the robot.
 
 ## Run
@@ -43,6 +44,12 @@ pytest
 If webcam 0 is the laptop's own camera, try `--source 1`.
 
 Window keys: `q` quit, `m` retake the map. With the synthetic source, `h` covers the camera.
+
+With `--robot` every run is saved to a new folder `runs/<date>_<time>/`: `run.csv` (one line
+per control step: time, camera pose, filtered pose, wheel speeds, proximity readings, state
+of the avoidance, waypoint), `route.csv`, `frame.png` (the camera picture the map was made
+from) and pictures of the window (at the start, every 5 s, at the end, and on key `s`).
+Commit the folder of the run that goes in the report.
 
 The window shows the camera image, the rectified snapshot, and the occupancy grid
 (black = seen obstacle, grey = grown by the robot radius, arrow = robot).

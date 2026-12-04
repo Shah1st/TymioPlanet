@@ -5,8 +5,9 @@
     python -m tymioplanet.main --source 0 --robot     the same, and the Thymio drives the route
 
 The map is made once, from the first frame showing the four corner tags.
-Keys in the window: q quit, m retake the map.
+Keys in the window: q quit, m retake the map, s save a picture of the window (with --robot).
 Synthetic source only: h cover / uncover the camera.
+With --robot the run is saved to a new folder in runs/ (see runlog.py).
 """
 
 import argparse
@@ -14,12 +15,12 @@ import time
 
 import cv2
 
-from . import camera, control, filtering, local_avoidance, planning, visualize
+from . import camera, control, filtering, local_avoidance, planning, runlog, visualize
 from .datatypes import Pose
 from .vision import VisionSystem
 
 _WINDOW = "TymioPlanet"
-_STATES = ["follow", "turn", "wall", "wait", "blocked"]  # local_avoidance.state
+_STATES = ["follow", "turn", "wall"]  # local_avoidance.state
 
 
 def main():
@@ -33,8 +34,12 @@ def main():
     args = parser.parse_args()
     if args.robot and args.source == "synthetic":
         parser.error("--robot needs a real camera: the synthetic robot never moves")
+    run(args.source, args.robot, args.frames, not args.no_view)
 
-    source = camera.open_source(args.source)
+
+def run(source_name, with_robot=False, frames=0, show=True):
+    """The main loop. source_name as for --source; frames = 0 runs until q is pressed."""
+    source = camera.open_source(source_name)
     vision_system = VisionSystem()
     pose_filter = filtering.PoseFilter()
     local_avoidance.reset()
@@ -44,11 +49,14 @@ def main():
     index = 0
     count = 0
     robot = None
+    log = None
+    view = None
     last_time = time.monotonic()
     try:
-        if args.robot:
+        if with_robot:
             robot = control.Thymio()
             robot.connect()
+            log = runlog.RunLog()
         while True:
             frame = source.read()
             observation = vision_system.update(frame)
@@ -62,31 +70,41 @@ def main():
             if path is None and observation.world_map is not None and pose is not None:
                 path = _plan(observation.world_map, pose)
                 index = 0
+                if log is not None:
+                    log.route(path, frame)
             if robot is not None:
                 index = drive(robot, pose, path, index, sensors["prox_horizontal"], dt,
-                              _targets(observation.world_map))
+                              targets(observation.world_map))
+                log.step(dt, observation, pose, sensors, local_avoidance.state, index)
 
             count += 1
-            if args.no_view:
+            if not show:
                 print(count, observation.camera_ok, observation.pose)
             elif frame is not None:
                 note = f"step: {dt * 1000:.0f} ms"  # time between two control steps
                 if robot is not None:
                     note += f"  avoidance: {_STATES[local_avoidance.state]}"
-                cv2.imshow(_WINDOW, visualize.render_view(frame, vision_system, observation, path,
-                                                          note))
+                view = visualize.render_view(frame, vision_system, observation, path, note)
+                cv2.imshow(_WINDOW, view)
+                if log is not None:
+                    log.view(view)
                 key = cv2.waitKey(key_wait_ms) & 0xFF
+                if key == ord("s") and log is not None:
+                    log.view(view, "key")
                 if key == ord("q"):
                     break
                 if key == ord("m") and vision_system.snap(frame) is not None:
                     path = None  # new map: plan again
                 if key == ord("h") and isinstance(source, camera.SyntheticCamera):
                     source.covered = not source.covered
-            if args.frames and count >= args.frames:
+            if frames and count >= frames:
                 break
     finally:
         if robot is not None:
             robot.close()  # also stops the wheels
+        if log is not None:
+            log.view(view, "end")
+            log.close()
         source.release()
         cv2.destroyAllWindows()
 
@@ -111,7 +129,7 @@ def drive(robot, pose, path, index, prox=None, dt=0.0, targets=()):
     return index
 
 
-def _targets(world_map):
+def targets(world_map):
     """The objects the robot must drive into: [(x_mm, y_mm, radius_mm), ...]."""
     if world_map is None:
         return []
