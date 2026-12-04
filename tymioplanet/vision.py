@@ -16,6 +16,7 @@ class VisionSystem:
         self.view = None  # FieldView, set by the snapshot
         self.world_map = None  # the map, built once
         self.top_down = None  # rectified snapshot image, for display
+        self.snapshot = None  # the camera frame the map was made from
 
     def update(self, frame):
         """Observation for one BGR frame (None counts as a covered camera)."""
@@ -37,6 +38,7 @@ class VisionSystem:
         if view is None:
             return None
         self.view = view
+        self.snapshot = frame
         self.top_down = view.warp(frame)
 
         valid = view.valid_mask()

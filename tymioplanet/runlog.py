@@ -2,7 +2,8 @@
 
     run.csv      one row per control step (columns below)
     route.csv    the planned route, x and y in mm
-    frame.png    the camera picture the route was planned on
+    frame.png    the camera picture the map was made from
+    start.png    the camera picture the route was planned on (the robot is in it)
     view_*.png   the window: at the plan, every VIEW_EVERY_S seconds, on key s, at the end
 
 Lengths are in mm, angles in radians, wheel speeds and proximity readings in Thymio units.
@@ -39,10 +40,11 @@ class RunLog:
                              *_columns(pose), sensors["left_speed"], sensors["right_speed"],
                              *sensors["prox_horizontal"][:5], state, index])
 
-    def route(self, path, frame):
+    def route(self, path, map_frame, frame):
         with open(os.path.join(self.folder, "route.csv"), "w", newline="") as handle:
             csv.writer(handle).writerows([("x", "y"), *path])
-        self.picture("frame.png", frame)
+        self.picture("frame.png", map_frame)
+        self.picture("start.png", frame)
         self._next_view = 0.0  # and a picture of the window with the route on it
 
     def view(self, image, name=None):
