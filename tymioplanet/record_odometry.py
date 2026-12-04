@@ -183,9 +183,10 @@ def fit_and_report(folder):
     noise = camera_noise(cam)
     if noise is not None:
         print(f"    camera pose noise standing still: ({noise[0]:.1f} mm, {noise[1]:.1f} mm, "
-              f"{noise[2]:.4f} rad). Do not put values this small\n"
-              "    in CAMERA_POSE_STD: a moving robot is seen late and blurred, and                      the filter "
-              "then rejects\n    the camera. Keep at least (3.0, 3.0, 0.02).")
+              f"{noise[2]:.4f} rad).")
+        print("    Do not put values this small in CAMERA_POSE_STD: a moving robot is seen late "
+              "and blurred,")
+        print("    and the filter then rejects the camera. Keep at least (3.0, 3.0, 0.02).")
     difference = 100 * (kl - kr) / ((kl + kr) / 2)
     print(f"\nLeft wheel against right wheel: {difference:+.1f} %. config.py has one value for both "
           "wheels;\nabove about 2 % the robot drifts sideways on odometry alone.")
