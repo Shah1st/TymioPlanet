@@ -39,12 +39,17 @@ class LiveCamera:
                 time.sleep(0.01)
 
     def read(self):
-        """The newest frame; waits for the next one if this one was already given out."""
+        """The newest frame, or None when the camera has no new one within 50 ms.
+
+        The wait is short on purpose: the control loop runs at the pace of this call, and
+        a robot steered once per second turns too far at every step and spins on the spot.
+        """
         if not self._live:
             ok, frame = self.capture.read()
             return frame if ok else None
         with self._fresh:
-            self._fresh.wait(timeout=1.0)
+            if self._frame is None:
+                self._fresh.wait(timeout=0.05)
             frame, self._frame = self._frame, None
         return frame
 

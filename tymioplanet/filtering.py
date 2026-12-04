@@ -126,15 +126,24 @@ class PoseFilter:
         self.reset_after = reset_after
         self.ekf = None
         self._rejections_in_a_row = 0
+        self._moving = False
+        self._last_camera_pose = None
 
     def predict(self, left_speed: float, right_speed: float, dt: float) -> None:
         """Motion step from measured wheel speeds (Thymio units) over dt seconds."""
+        self._moving = max(abs(left_speed), abs(right_speed)) > 20
         if self.ekf is not None:
             self.ekf.predict(left_speed / self.units_per_mm_s,
                              right_speed / self.units_per_mm_s, dt)
 
     def update(self, camera_pose: Pose | None) -> Pose | None:
         """Measurement step; returns the filtered pose (None before the first camera pose)."""
+        # Exactly the same pose twice while the wheels turn: the picture is frozen (a
+        # stalled video stream repeats its last frame). It counts as a covered camera.
+        if self._moving and camera_pose is not None and camera_pose == self._last_camera_pose:
+            camera_pose = None
+        else:
+            self._last_camera_pose = camera_pose
         if camera_pose is not None:
             z = [camera_pose.x_mm, camera_pose.y_mm, camera_pose.theta_rad]
             if self.ekf is None:
