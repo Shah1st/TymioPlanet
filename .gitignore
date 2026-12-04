@@ -223,6 +223,3 @@ __marimo__/
 .streamlit/secrets.toml
 
 .vscode
-
-# recordings of tymioplanet.record_odometry
-calibration/
