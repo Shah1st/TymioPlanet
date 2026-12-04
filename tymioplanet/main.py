@@ -70,7 +70,9 @@ def main():
             if args.no_view:
                 print(count, observation.camera_ok, observation.pose)
             elif frame is not None:
-                note = f"avoidance: {_STATES[local_avoidance.state]}" if robot is not None else ""
+                note = f"step: {dt * 1000:.0f} ms"  # time between two control steps
+                if robot is not None:
+                    note += f"  avoidance: {_STATES[local_avoidance.state]}"
                 cv2.imshow(_WINDOW, visualize.render_view(frame, vision_system, observation, path,
                                                           note))
                 key = cv2.waitKey(key_wait_ms) & 0xFF
