@@ -84,7 +84,7 @@ def render(scene, image_size=(1280, 720), field_corners=None, noise_std=0.0, see
     """
     if field_corners is None:
         field_corners = default_field_corners(image_size)
-    flat = _draw_flat(scene, corner_tags)
+    flat = _draw_flat(scene, corner_tags, _seen_position(scene, image_size, field_corners))
     # flat-drawing position of world (0,0), (W,0), (W,H), (0,H); the drawing has y pointing down
     flat_corners = np.array([_to_flat(scene, x, y) for x, y in _world_corners(scene)],
                             dtype=np.float32)
@@ -107,7 +107,27 @@ def _to_flat(scene, x_mm, y_mm):
     return (x_mm + _BORDER_MM) * _DRAW_SCALE, (scene.height_mm + _BORDER_MM - y_mm) * _DRAW_SCALE
 
 
-def _draw_flat(scene, corner_tags):
+def _seen_position(scene, image_size, field_corners):
+    """Where the camera sees the robot tag on the floor plane, or None without a robot.
+
+    The tag is above the floor, so a camera at CAMERA_HEIGHT_MM sees it further from the
+    point under the camera than the robot is. This is the shift that markers.pose_from_tag
+    removes again; without a camera height in the config there is none.
+    """
+    if scene.robot is None:
+        return None
+    position = np.array([scene.robot.x_mm, scene.robot.y_mm])
+    if not config.CAMERA_HEIGHT_MM:
+        return position
+    to_world = cv2.getPerspectiveTransform(np.asarray(field_corners, np.float32),
+                                           np.array(_world_corners(scene), np.float32))
+    centre = np.array([[[image_size[0] / 2, image_size[1] / 2]]], dtype=np.float64)
+    below_camera = cv2.perspectiveTransform(centre, to_world)[0, 0]
+    stretch = config.CAMERA_HEIGHT_MM / (config.CAMERA_HEIGHT_MM - config.TAG_HEIGHT_MM)
+    return below_camera + (position - below_camera) * stretch
+
+
+def _draw_flat(scene, corner_tags, robot_seen_at):
     size = (round((scene.width_mm + 2 * _BORDER_MM) * _DRAW_SCALE),
             round((scene.height_mm + 2 * _BORDER_MM) * _DRAW_SCALE))
     flat = np.full((size[1], size[0], 3), FLOOR_WHITE, dtype=np.uint8)
@@ -122,7 +142,7 @@ def _draw_flat(scene, corner_tags):
             cv2.rectangle(flat, (round(u - half), round(v - half)),
                           (round(u + half), round(v + half)), shape.color, -1)
     if scene.robot is not None:
-        _draw_robot(flat, scene)
+        _draw_robot(flat, scene, robot_seen_at)
     return flat
 
 
@@ -144,10 +164,10 @@ def _draw_corner_tags(flat, scene, corner_tags):
         flat[top:top + side, left:left + side] = _tag_image(tag_id, side)
 
 
-def _draw_robot(flat, scene):
+def _draw_robot(flat, scene, seen_at):
     """A light square body with the ArUco tag on top, tag's top edge towards the front."""
     pose = scene.robot
-    u, v = _to_flat(scene, pose.x_mm, pose.y_mm)
+    u, v = _to_flat(scene, seen_at[0], seen_at[1])
     # The tag image has its top edge up, which is heading 90 degrees; rotate by the difference.
     angle_deg = math.degrees(pose.theta_rad) - 90.0
 

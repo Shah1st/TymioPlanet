@@ -67,7 +67,7 @@ def test_no_avoidance_next_to_a_target():
 
 
 def test_a_mapped_obstacle_is_ignored_on_the_route_but_not_while_going_round_something():
-    prox, route, asteroid = [0, 0, 0, 0, 3000, 0, 0], [(0, 0), (400, 0)], [(180, -90, 40)]
+    prox, route, asteroid = [0, 0, 0, 0, 4000, 0, 0], [(0, 0), (400, 0)], [(180, -90, 40)]
     local_avoidance.reset()
     local_avoidance.step(prox, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
     assert local_avoidance.state == FOLLOW  # the right sensor looks at the mapped asteroid
@@ -76,14 +76,14 @@ def test_a_mapped_obstacle_is_ignored_on_the_route_but_not_while_going_round_som
     local_avoidance.step([0] * 7, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
     assert local_avoidance.state == WALL
     local_avoidance.step(prox, (100, 0, 0), route, 1, (120, 120), _DT, mapped=asteroid)
-    assert local_avoidance.prox_horizontal[4] == 3000  # off the route: it counts again
+    assert local_avoidance.prox_horizontal[4] == 4000  # off the route: it counts again
     local_avoidance.reset()
 
 
 def test_turns_away_from_the_side_that_reads_stronger():
     route = [(0, 0), (400, 0)]
-    for prox, turns_left in [([0, 0, 0, 3000, 0], True), ([0, 3000, 0, 0, 0], False),
-                             ([0, 0, 3000, 0, 0], False)]:
+    for prox, turns_left in [([0, 0, 0, 4000, 0], True), ([0, 4000, 0, 0, 0], False),
+                             ([0, 0, 4000, 0, 0], False)]:
         local_avoidance.reset()
         left, right, _ = local_avoidance.step(prox, (100, 0, 0), route, 1, (100, 100), _DT)
         assert (right > left) == turns_left
