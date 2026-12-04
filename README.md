@@ -48,7 +48,7 @@ Window keys: `q` quit, `m` retake the map. With the synthetic source, `h` covers
 With `--robot` every run is saved to a new folder `runs/<date>_<time>/`: `run.csv` (one line
 per control step: time, camera pose, filtered pose, wheel speeds, proximity readings, state
 of the avoidance, waypoint), `route.csv`, `frame.png` (the camera picture the map was made
-from) and pictures of the window (at the start, every 5 s, at the end, and on key `s`).
+from), `start.png` (the one the route was planned on) and pictures of the window (at the start, every 5 s, at the end, and on key `s`).
 Commit the folder of the run that goes in the report.
 
 The window shows the camera image, the rectified snapshot, and the occupancy grid

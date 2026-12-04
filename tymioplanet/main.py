@@ -71,7 +71,7 @@ def run(source_name, with_robot=False, frames=0, show=True):
                 path = _plan(observation.world_map, pose)
                 index = 0
                 if log is not None:
-                    log.route(path, frame)
+                    log.route(path, vision_system.snapshot, frame)
             if robot is not None:
                 index = drive(robot, pose, path, index, sensors["prox_horizontal"], dt,
                               targets(observation.world_map))
