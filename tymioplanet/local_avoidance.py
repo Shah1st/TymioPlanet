@@ -190,7 +190,7 @@ def check_avoidance_exit(x, y):
     """True once the obstacle is behind the robot.
  
     The robot is back on the path it was on when it met the obstacle, further along it than
-    the meeting point (the leaving rule of the Bug2 algorithm), for several steps in a row.
+    the meeting point (the line to the goal is crossed again), for several steps in a row.
     """
     global exit_confirmations
  

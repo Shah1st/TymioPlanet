@@ -10,7 +10,7 @@ import numpy as np
 
 from . import config
 
-# Reading of a proximity sensor for an object at 0, 1, ... 20 cm, measured on a Thymio
+# Reading of a proximity sensor for an object at 0, 1, ... 20 cm: the table of the course
 # (course LAB 4, src/local_occupancy.py: sensor_distances, sensor_measurements).
 SENSOR_READINGS = [5120, 4996, 4964, 4935, 4554, 4018, 3624, 3292, 2987, 2800, 2580, 2307, 2039,
                    1575, 1127, 833, 512, 358, 157, 52, 0]
