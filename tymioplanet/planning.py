@@ -1,3 +1,12 @@
+"""Global navigation: from the occupancy grid to the list of waypoints.
+
+Built on the grid_search of exercise session 5 (Dijkstra / A*), extended with:
+8 neighbours, a full Dijkstra without goal, the configuration space of the robot, a cost near
+obstacles, the visiting order of the asteroids (Held-Karp) and line-of-sight waypoints.
+The planner works in metres; plan_route (section 6) converts from and to the millimetres of
+the rest of the project.
+"""
+
 from __future__ import annotations
 
 import itertools
@@ -11,37 +20,39 @@ from scipy import ndimage
 from . import config
 from .datatypes import OCCUPIED
 
-THYMIO_RADIUS = 0.08  # m. Thymio II ~ 11 x 11 cm, cercle circonscrit autour du centre des roues
-HELD_KARP_MAX = 12    # au-dela, Held-Karp (2^n * n^2) devient trop lent en Python
+THYMIO_RADIUS = 0.08  # m. Thymio II ~ 11 x 11 cm: circle around the middle of the wheel axis
+HELD_KARP_MAX = 12    # above this, Held-Karp (2^n * n^2) gets too slow in Python
 
 
 # ==============================================================================================
-# 1. SERIE 5 : heuristique + grid_search (Dijkstra / A*)
+# 1. Heuristic + grid_search (Dijkstra / A*)
 # ==============================================================================================
 def heuristic(a, b):
-    """Serie 5 : distance de Manhattan pour une grille 4-connexe.
-    AJOUT : en 8-connexe on prend la distance euclidienne (toujours admissible, ne surestime pas)."""
+    """Exercise session 5: Manhattan distance, for a 4-connected grid.
+    ADDED: with 8 neighbours the Euclidean distance is used (still admissible: it never
+    overestimates the remaining cost)."""
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-# Serie 5 : 4 voisins (haut, bas, gauche, droite), chaque pas a une longueur 1
+# Exercise session 5: 4 neighbours (up, down, left, right), each step has length 1
 NEIGHBORS_4 = [(-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0)]
-# AJOUT : 8 voisins (+ diagonales de longueur sqrt(2)), utilise pour le Thymio
+# ADDED: 8 neighbours (+ diagonals of length sqrt(2)), used for the Thymio
 NEIGHBORS_8 = [(-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
                (-1, -1, math.sqrt(2)), (-1, 1, math.sqrt(2)),
                (1, -1, math.sqrt(2)), (1, 1, math.sqrt(2))]
 
 
 def grid_search(map_grid, S, G=None, algo="Dijkstra", neighbors=NEIGHBORS_8):
-    """Correction de la serie 5, etendue. Renvoie (path, explored, operation_count, g_costs, came_from).
+    """Solution of exercise session 5, extended. Returns (path, explored, operation_count,
+    g_costs, came_from).
 
-    - Cout d'un pas : serie 5 = 1 + map_grid[voisin] ;
-      ici = longueur du pas (1 ou sqrt(2)) * (1 + map_grid[voisin])   (AJOUT : diagonales).
-    - AJOUT : G = None -> on ne s'arrete pas a un but : Dijkstra explore toute la carte et
-      g_costs contient la distance de S a CHAQUE case atteignable (path = None).
-    - neighbors=NEIGHBORS_4 redonne EXACTEMENT la correction de la serie 5.
+    - Cost of a step: session 5 = 1 + map_grid[neighbour];
+      here = step length (1 or sqrt(2)) * (1 + map_grid[neighbour])   (ADDED: diagonals).
+    - ADDED: G = None -> no goal to stop at: Dijkstra explores the whole map and g_costs holds
+      the cost from S to EVERY reachable cell (path = None).
+    - neighbors=NEIGHBORS_4 gives EXACTLY the solution of exercise session 5.
     """
-    ## initialize the variables (comme dans la serie 5)
+    ## initialize the variables
     came_from = {}       # to reconstruct path
     g_costs = {S: 0.0}   # cost from start to the cell
     explored = set()     # to keep track of explored cells
@@ -58,8 +69,8 @@ def grid_search(map_grid, S, G=None, algo="Dijkstra", neighbors=NEIGHBORS_8):
         if algo == "A*":
             current_f_cost, current_g_cost, current_pos = heappop(open_set)
 
-        # AJOUT : une case peut etre dans la file plusieurs fois (ancienne valeur plus chere) ;
-        # on ignore les anciennes copies -> chaque case n'est developpee qu'une fois
+        # older copies of a cell (pushed with a higher cost) are skipped:
+        # each cell is expanded only once
         if current_pos in explored:
             continue
         explored.add(current_pos)
@@ -75,7 +86,7 @@ def grid_search(map_grid, S, G=None, algo="Dijkstra", neighbors=NEIGHBORS_8):
             # Check if neighbor is not an obstacle
             if map_grid[neighbor] == -1:
                 continue
-            # AJOUT : pas de diagonale qui coupe le coin d'un obstacle
+            # ADDED: no diagonal step that cuts the corner of an obstacle
             if di and dj and (map_grid[current_pos[0] + di, current_pos[1]] == -1
                               or map_grid[current_pos[0], current_pos[1] + dj] == -1):
                 continue
@@ -90,13 +101,12 @@ def grid_search(map_grid, S, G=None, algo="Dijkstra", neighbors=NEIGHBORS_8):
                     f_cost = tentative_g_cost + heuristic(neighbor, G)
                     heappush(open_set, (f_cost, tentative_g_cost, neighbor))
 
-    # Reconstruct path (serie 5)
     path = reconstruct_path(came_from, S, G) if (G is not None and current_pos == G) else None
     return path, explored, operation_count, g_costs, came_from
 
 
 def reconstruct_path(came_from, S, G):
-    """Serie 5 : on part de G et on remonte came_from jusqu'a S."""
+    """Exercise session 5: start from G and follow came_from back to S."""
     if G != S and G not in came_from:
         return None
     current_pos, path = G, []
@@ -109,22 +119,23 @@ def reconstruct_path(came_from, S, G):
 
 
 # ==============================================================================================
-# 2. AJOUT : configuration space + carte ponderee (le "sable" = la proximite des obstacles)
+# 2. Configuration space + weighted map
 # ==============================================================================================
 def configuration_space(occ, res, robot_radius, margin):
-    """Renvoie (blocked, clearance).
-    clearance[i, j] = distance (m) du centre de la case a l'obstacle le plus proche (bords = murs).
-    blocked = clearance < r + marge : le CENTRE du Thymio ne peut pas aller dans cette case."""
+    """Returns (blocked, clearance).
+    clearance[i, j] = distance (m) from the centre of the cell to the nearest obstacle (the
+    field border counts as a wall).
+    blocked = clearance < r + margin: the CENTRE of the Thymio cannot go into this cell."""
     padded = np.pad(np.asarray(occ, bool), 1, constant_values=True)
     clearance = ndimage.distance_transform_edt(~padded)[1:-1, 1:-1] * res
     return clearance < (robot_radius + margin), clearance
 
 
 def build_map_grid(blocked, clearance, w_clear=2.0, d_safe=0.06, robot_radius=THYMIO_RADIUS):
-    """Carte au format de la serie 5 : -1 = obstacle, sinon le poids de la case.
-    poids = w * pen,  pen = clip(1 - (clearance - r) / d_safe, 0, 1)
-      pen = 0 si on a plus de d_safe de marge, pen = 1 si on frole l'obstacle.
-    Un pas vers cette case coute alors longueur * (1 + poids) (cf. grid_search)."""
+    """Map in the format of exercise session 5: -1 = obstacle, otherwise the weight of the cell.
+    weight = w * pen,  pen = clip(1 - (clearance - r) / d_safe, 0, 1)
+      pen = 0 with more than d_safe of room, pen = 1 against the obstacle.
+    A step into this cell then costs length * (1 + weight) (see grid_search)."""
     pen = np.clip(1.0 - (clearance - robot_radius) / d_safe, 0.0, 1.0)
     map_grid = w_clear * pen
     map_grid[blocked] = -1
@@ -132,13 +143,13 @@ def build_map_grid(blocked, clearance, w_clear=2.0, d_safe=0.06, robot_radius=TH
 
 
 # ==============================================================================================
-# 3. AJOUT : ordre de visite (TSP chemin ouvert : start -> tous les targets -> end)
+# 3. Visiting order (open-path TSP: start -> every target -> end)
 # ==============================================================================================
 def held_karp(D, start, end, targets):
-    """TSP exact par programmation dynamique. Renvoie (ordre, cout).
+    """Exact TSP by dynamic programming. Returns (order, cost).
     C({k}, k) = D[start, k]
     C(S, k)   = min_{m in S \\ {k}} C(S \\ {k}, m) + D[m, k]
-    cout*     = min_k C(tous, k) + D[k, end]          -> O(n^2 2^n)"""
+    cost*     = min_k C(all, k) + D[k, end]          -> O(n^2 2^n)"""
     n = len(targets)
     if n == 0:
         return [], float(D[start, end])
@@ -149,11 +160,11 @@ def held_karp(D, start, end, targets):
     parent = np.full((1 << n, n), -1, dtype=int)
     for k in range(n):
         C[1 << k, k] = D[start, t[k]]
-    for S in range(1, full + 1):  # S croissant -> les sous-ensembles sont deja calcules
+    for S in range(1, full + 1):  # S increasing -> its subsets are already computed
         for k in range(n):
             if not (S >> k) & 1 or not np.isfinite(C[S, k]):
                 continue
-            for j in range(n):  # on prolonge le chemin (S, fini en k) vers j hors de S
+            for j in range(n):  # extend the path (S, ending at k) to a j outside S
                 if (S >> j) & 1:
                     continue
                 S2, c = S | (1 << j), C[S, k] + Dt[k, j]
@@ -177,7 +188,7 @@ def tour_cost(D, start, end, order):
 
 
 def nn_two_opt(D, start, end, targets):
-    """Heuristique pour beaucoup de ballons : plus proche voisin puis 2-opt."""
+    """Heuristic for many balloons: nearest neighbour, then 2-opt."""
     left, order, cur = set(targets), [], start
     while left:
         nxt = min(left, key=lambda j: D[cur, j])
@@ -195,68 +206,60 @@ def nn_two_opt(D, start, end, targets):
 
 
 # ==============================================================================================
-# 4. AJOUT : le planificateur de mission (ballons, replanning)
+# 4. The mission planner (balloons, replanning)
 # ==============================================================================================
 @dataclass
 class Balloon:
     name: str
     xy: tuple[float, float]
-    color: str  # "red" (asteroide, cible) / "green" (planete, a eviter)
+    kind: str  # "target" (asteroid to reach) or "avoid" (an object to keep away from)
 
 
 @dataclass
 class Plan:
-    order: list[str]        # asteroides dans l'ordre de visite (sans depart ni arrivee)
-    cost: float             # cout total (m "ponderes")
-    path: np.ndarray        # chemin complet (K x 2) en metres, case par case
-    waypoints: np.ndarray   # chemin simplifie (N x 2, lignes droites) pour le controleur
+    order: list[str]        # asteroids in visiting order (without start and goal)
+    cost: float             # total cost ("weighted" m)
+    path: np.ndarray        # full path (K x 2) in metres, cell by cell
+    waypoints: np.ndarray   # simplified path (N x 2, straight lines) for the controller
     legs: list[np.ndarray] = field(default_factory=list)
     unreachable: list[str] = field(default_factory=list)
-    labels: list[str] = field(default_factory=list)  # 1 label par waypoint :
-    #   "depart", "passage" (virage pour contourner un obstacle), "A2" (asteroide a eclater), "arrivee"
+    labels: list[str] = field(default_factory=list)  # one label per waypoint:
+    #   "start", "via" (turn to go round an obstacle), "A2" (asteroid to reach), "goal"
 
     def waypoint_list(self, decimals=3):
-        """Ce qu'on donne au motion control : [(x, y), ...] en metres, du depart a l'arrivee."""
+        """What motion control receives: [(x, y), ...] in metres, from start to goal."""
         return [(round(float(x), decimals), round(float(y), decimals)) for x, y in self.waypoints]
 
 
 class MissionPlanner:
-    """Regle : les ballons de couleur `avoid_colors` (planetes vertes) sont des obstacles
-    (disque de rayon `balloon_radius`), les autres (asteroides rouges) sont les cibles."""
+    """Rule: balloons whose kind is in `avoid_kinds` are obstacles (disc of radius
+    `balloon_radius`); the others are the targets."""
 
     def __init__(self, occ, res, start_xy, goal_xy=None, balloons=(), robot_radius=THYMIO_RADIUS,
                  margin=0.02, w_clear=2.0, d_safe=0.06, hysteresis=0.05,
-                 avoid_colors=("green",), balloon_radius=0.05, waypoint_mode="ligne_de_vue"):
-        # start = point de depart du Thymio, goal = point d'arrivee (si None : retour au depart)
+                 avoid_kinds=("avoid",), balloon_radius=0.05, waypoint_mode="line_of_sight"):
+        # start = where the Thymio starts, goal = where it ends (None: back to the start)
         self.res, self.start = res, tuple(start_xy)
         self.goal = tuple(start_xy if goal_xy is None else goal_xy)
         self.robot_radius, self.margin = robot_radius, margin
         self.w_clear, self.d_safe, self.hysteresis = w_clear, d_safe, hysteresis
-        self.avoid_colors, self.balloon_radius = tuple(avoid_colors), balloon_radius
-        # "ligne_de_vue" : on coupe les coins des qu'une ligne droite libre existe (moins de points)
-        # "coins"        : un point a CHAQUE changement de direction du chemin Dijkstra
+        self.avoid_kinds, self.balloon_radius = tuple(avoid_kinds), balloon_radius
+        # "line_of_sight": cut corners as soon as a free straight line exists (fewer points)
+        # "corners":       a point at EVERY change of direction of the Dijkstra path
         self.waypoint_mode = waypoint_mode
         self.balloons: dict[str, Balloon] = {b.name: b for b in balloons}
         self.current: Plan | None = None
         self.set_map(occ)
 
-    @property
-    def earth(self):  # ancien nom de l'arrivee (garde pour thymio_live.py)
-        return self.goal
-
-    @earth.setter
-    def earth(self, xy):
-        self.goal = tuple(xy)
-
     def is_hazard(self, name):
-        return self.balloons[name].color in self.avoid_colors
+        return self.balloons[name].kind in self.avoid_kinds
 
     def targets(self):
         return [n for n in self.balloons if not self.is_hazard(n)]
 
-    # --- evenements qui declenchent un replanning -----------------------------------------
+    # --- events that call for replanning --------------------------------------------------
     def set_map(self, occ):
-        """Nouvelle carte (camera) : obstacles sans les ballons."""
+        """New map (camera): obstacles without the balloons."""
         self.occ_base = np.asarray(occ, bool)
         self._rebuild()
 
@@ -266,7 +269,7 @@ class MissionPlanner:
         return (xx - xy[0]) ** 2 + (yy - xy[1]) ** 2 <= radius ** 2
 
     def _rebuild(self):
-        """Carte = obstacles camera + planetes, puis C-space et map_grid (format serie 5)."""
+        """Map = camera obstacles + balloons to avoid, then C-space and map_grid (session 5)."""
         occ = self.occ_base.copy()
         for n in self.balloons:
             if self.is_hazard(n):
@@ -280,24 +283,24 @@ class MissionPlanner:
     def add_obstacle_disc(self, xy, radius):
         self.set_map(self.occ_base | self._disc(xy, radius))
 
-    def add_balloon(self, name, xy, color):
-        self.balloons[name] = Balloon(name, tuple(xy), color)
-        if color in self.avoid_colors:
+    def add_balloon(self, name, xy, kind):
+        self.balloons[name] = Balloon(name, tuple(xy), kind)
+        if kind in self.avoid_kinds:
             self._rebuild()
 
     def popped(self, name):
-        """Asteroide eclate (ou ballon retire de l'arene)."""
+        """Asteroid popped (or balloon taken off the field)."""
         b = self.balloons.pop(name, None)
-        if b is not None and b.color in self.avoid_colors:
+        if b is not None and b.kind in self.avoid_kinds:
             self._rebuild()
 
-    # --- outils grille ----------------------------------------------------------------------
+    # --- grid tools -----------------------------------------------------------------------
     def _cell(self, xy):
         h, w = self.occ.shape
         return (int(np.clip(xy[1] / self.res, 0, h - 1)), int(np.clip(xy[0] / self.res, 0, w - 1)))
 
     def _snap(self, xy):
-        """Case libre la plus proche (un ballon colle a un mur tombe dans la zone grossie)."""
+        """Nearest free cell (a balloon against a wall falls inside the grown zone)."""
         i, j = self._cell(xy)
         if self.blocked[i, j]:
             _, (ii, jj) = ndimage.distance_transform_edt(self.blocked, return_indices=True)
@@ -308,7 +311,7 @@ class MissionPlanner:
         return ((cell[1] + 0.5) * self.res, (cell[0] + 0.5) * self.res)
 
     def _los_free(self, a, b):
-        """Ligne droite a-b sans case bloquee."""
+        """Straight line a-b without a blocked cell."""
         n = int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / (0.5 * self.res))) + 1
         xs, ys = np.linspace(a[0], b[0], n), np.linspace(a[1], b[1], n)
         h, w = self.occ.shape
@@ -317,18 +320,18 @@ class MissionPlanner:
         return not self.blocked[i, j].any()
 
     def corners(self, path):
-        """Waypoints mode "coins" : debut, fin et chaque case ou la direction du chemin change."""
+        """Waypoints in "corners" mode: start, end and every cell where the direction changes."""
         path = np.asarray(path)
         if len(path) < 3:
             return path
-        d = np.round(np.diff(path, axis=0) / self.res).astype(int)   # pas (di, dj) entre cases
-        turn = np.any(d[1:] != d[:-1], axis=1)                       # la direction change ici
+        d = np.round(np.diff(path, axis=0) / self.res).astype(int)   # step (di, dj) between cells
+        turn = np.any(d[1:] != d[:-1], axis=1)                       # the direction changes here
         keep = np.r_[True, turn, True]
         return path[keep]
 
     def simplify(self, path):
-        """Waypoints : on ne garde que les points ou il faut tourner (line-of-sight)."""
-        if self.waypoint_mode == "coins":
+        """Waypoints: only the points where the robot has to turn are kept (line of sight)."""
+        if self.waypoint_mode == "corners":
             return self.corners(path)
         if len(path) < 3:
             return np.asarray(path)
@@ -341,10 +344,10 @@ class MissionPlanner:
             k = m
         return np.asarray(out)
 
-    # --- planification ----------------------------------------------------------------------
+    # --- planning -------------------------------------------------------------------------
     def _costs(self, pose_xy):
-        """Points : 0 = robot (pose actuelle), 1..n = asteroides, n+1 = arrivee.
-        Un grid_search (Dijkstra complet, G = None) par point -> matrice D en metres."""
+        """Points: 0 = robot (current pose), 1..n = asteroids, n+1 = goal.
+        One grid_search (full Dijkstra, G = None) per point -> matrix D in metres."""
         names = self.targets()
         pts = [pose_xy] + [self.balloons[n].xy for n in names] + [self.goal]
         cells = [self._snap(p) for p in pts]
@@ -355,7 +358,7 @@ class MissionPlanner:
             came.append(came_from)
             for b, cell in enumerate(cells):
                 if cell in g_costs:
-                    D[a, b] = g_costs[cell] * self.res  # cases -> metres
+                    D[a, b] = g_costs[cell] * self.res  # cells -> metres
         return names, cells, D, came
 
     def _solve(self, pose_xy):
@@ -363,7 +366,7 @@ class MissionPlanner:
         n = len(names)
         start, end = 0, n + 1
         if not np.isfinite(D[start, end]):
-            raise RuntimeError("L'arrivee n'est pas atteignable depuis la pose actuelle.")
+            raise RuntimeError("The goal cannot be reached from the current pose.")
         reach = [k for k in range(1, n + 1) if np.isfinite(D[start, k])]
         unreachable = [names[k - 1] for k in range(1, n + 1) if k not in reach]
         solver = held_karp if len(reach) <= HELD_KARP_MAX else nn_two_opt
@@ -371,7 +374,7 @@ class MissionPlanner:
         return names, cells, D, came, order, cost, unreachable
 
     def plan(self, pose_xy=None):
-        """Plan optimal depuis pose_xy (defaut : le depart), sans tenir compte du plan courant."""
+        """Optimal plan from pose_xy (default: the start), ignoring the current plan."""
         pose_xy = self.start if pose_xy is None else pose_xy
         names, cells, D, came, order, cost, unreachable = self._solve(pose_xy)
         return self._build_plan(names, cells, D, came, order, cost, unreachable)
@@ -380,24 +383,24 @@ class MissionPlanner:
         seq = [0, *order, len(names) + 1]
         legs = []
         for a, b in zip(seq[:-1], seq[1:]):
-            path_cells = reconstruct_path(came[a], cells[a], cells[b])  # came_from de la serie 5
+            path_cells = reconstruct_path(came[a], cells[a], cells[b])  # came_from of session 5
             legs.append(np.array([self._xy(c) for c in path_cells]))
         path = np.vstack([legs[0]] + [lg[1:] for lg in legs[1:]])
         wps = [self.simplify(lg) for lg in legs]
         waypoints = np.vstack([wps[0]] + [w[1:] for w in wps[1:]])
-        # label de chaque waypoint : la fin de chaque troncon est un asteroide (ou l'arrivee)
-        labels = ["depart"]
+        # label of each waypoint: the end of each leg is an asteroid (or the goal)
+        labels = ["start"]
         for b, w in zip(seq[1:], wps):
-            lab = names[b - 1] if b <= len(names) else "arrivee"
-            if len(w) < 2:   # troncon de longueur nulle (deja sur place) : meme point que le precedent
+            lab = names[b - 1] if b <= len(names) else "goal"
+            if len(w) < 2:   # leg of zero length (already there): same point as the previous one
                 labels[-1] = lab
             else:
-                labels += ["passage"] * (len(w) - 2) + [lab]
+                labels += ["via"] * (len(w) - 2) + [lab]
         return Plan([names[k - 1] for k in order], cost, path, waypoints, legs, unreachable, labels)
 
     def replan(self, pose_xy=None):
-        """Recalcule l'ordre optimal depuis la pose actuelle (defaut : le depart). Garde l'ancien
-        ordre si le nouveau n'est pas au moins `hysteresis` (5 %) meilleur. Renvoie (plan, changed)."""
+        """Optimal order again from the current pose (default: the start). The old order is
+        kept unless the new one is at least `hysteresis` (5 %) better. Returns (plan, changed)."""
         pose_xy = self.start if pose_xy is None else pose_xy
         names, cells, D, came, order, cost, unreachable = self._solve(pose_xy)
         start, end = 0, len(names) + 1
@@ -415,28 +418,18 @@ class MissionPlanner:
         return new, changed
 
 
-
 # ==============================================================================================
-# 5. SORTIE pour les camarades (motion control) : la liste de waypoints
+# 5. All-in-one call for the integration: the list of waypoints for motion control
 # ==============================================================================================
-def save_waypoints(plan, filename="waypoints.csv"):
-    """Ecrit les waypoints dans un CSV :  index, x_m, y_m, label   (ouvrable avec Excel / pandas)."""
-    with open(filename, "w", encoding="utf-8") as f:
-        f.write("index,x_m,y_m,label\n")
-        for k, ((x, y), lab) in enumerate(zip(plan.waypoint_list(), plan.labels)):
-            f.write(f"{k},{x},{y},{lab}\n")
-    return filename
-
-
 def compute_waypoints(occ, res, start_xy, goal_xy, asteroids, planets=(), **kw):
-    """Fonction "tout-en-un" pour l'integration.
-    occ       : grille booleenne (True = obstacle), occ[i, j] avec i -> y, j -> x
-    res       : taille d'une case en m (ex. 0.01)
-    start_xy  : (x, y) du depart en m          goal_xy : (x, y) de l'arrivee en m
-    asteroids : liste de (x, y) a visiter      planets : liste de (x, y) a eviter
-    Renvoie (waypoints, plan) avec waypoints = [(x, y), ...] en m, du depart a l'arrivee."""
-    balloons = [Balloon(f"A{k + 1}", tuple(p), "red") for k, p in enumerate(asteroids)]
-    balloons += [Balloon(f"P{k + 1}", tuple(p), "green") for k, p in enumerate(planets)]
+    """All-in-one function for the integration.
+    occ       : boolean grid (True = obstacle), occ[i, j] with i -> y, j -> x
+    res       : cell size in m (e.g. 0.01)
+    start_xy  : (x, y) of the start in m       goal_xy : (x, y) of the goal in m
+    asteroids : list of (x, y) to visit         planets : list of (x, y) to avoid
+    Returns (waypoints, plan) with waypoints = [(x, y), ...] in m, from start to goal."""
+    balloons = [Balloon(f"A{k + 1}", tuple(p), "target") for k, p in enumerate(asteroids)]
+    balloons += [Balloon(f"P{k + 1}", tuple(p), "avoid") for k, p in enumerate(planets)]
     mp = MissionPlanner(occ, res, start_xy, goal_xy, balloons, **kw)
     plan, _ = mp.replan()
     return plan.waypoint_list(), plan
@@ -446,12 +439,12 @@ def compute_waypoints(occ, res, start_xy, goal_xy, asteroids, planets=(), **kw):
 # 6. Entry point used by main.py: from the vision map (mm) to the planner (m) and back
 # ==============================================================================================
 def plan_route(world_map, pose):
-    """Waypoints [(x_mm, y_mm), ...] from the robot through every planet, then to Earth.
+    """Waypoints [(x_mm, y_mm), ...] from the robot through every asteroid, then to Earth.
 
     world_map: tymioplanet.datatypes.WorldMap, pose: Pose.
     The planner grows the obstacles itself (and treats the field border as a wall), so it
     gets the raw grid, not grid_inflated. Without Earth on the map the route ends where it
-    started. Planets that cannot be reached are left out. Raises RuntimeError when the end
+    started. Asteroids that cannot be reached are left out. Raises RuntimeError when the end
     point cannot be reached.
     """
     home = world_map.home
@@ -468,7 +461,7 @@ def plan_route(world_map, pose):
 
 
 # ==============================================================================================
-# Verification sur la carte de la serie 5 (python mission_planner.py)
+# Check on the map of exercise session 5 (python -m tymioplanet.planning)
 # ==============================================================================================
 if __name__ == "__main__":
     Map = np.zeros((11, 9))
@@ -476,8 +469,10 @@ if __name__ == "__main__":
     Map[0, :] = -1; Map[10, :] = -1; Map[:, 0] = -1; Map[:, 8] = -1  # noqa: E702
     Map[8, 1] = -1; Map[9, 1] = -1; Map[9, 2] = -1; Map[4:6, 4:8] = -1  # noqa: E702
     S, G = (8, 5), (2, 6)
-    for nb_name, nb in (("4 voisins (= serie 5)", NEIGHBORS_4), ("8 voisins (projet)", NEIGHBORS_8)):
+    for nb_name, nb in (("4 neighbours (= session 5)", NEIGHBORS_4),
+                        ("8 neighbours (project)", NEIGHBORS_8)):
         for algo in ("Dijkstra", "A*"):
             path, explored, ops, g, _ = grid_search(Map, S, G, algo, nb)
-            print(f"{nb_name:22s} {algo:8s} cout = {g[G]:5.2f}  cases explorees = {len(explored):2d}")
-    print("-> la correction de la serie 5 donne un cout de 13 avec 4 voisins.")
+            print(f"{nb_name:26s} {algo:8s} cost = {g[G]:5.2f}  "
+                  f"explored cells = {len(explored):2d}")
+    print("-> the solution of exercise session 5 gives a cost of 13 with 4 neighbours.")
