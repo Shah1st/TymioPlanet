@@ -6,8 +6,6 @@ import time
 import cv2
 import numpy as np
 
-from . import synthetic
-
 
 class LiveCamera:
     """A webcam (index) or a video file / stream (path or URL).
@@ -79,6 +77,8 @@ class SyntheticCamera:
     """Renders a Scene; the scene can be edited and the lens covered while running."""
 
     def __init__(self, scene=None):
+        from . import synthetic  # imported here: the rest of the project runs without it
+        self._render = synthetic.render
         self.scene = scene or synthetic.demo_scene()
         self.covered = False
         self._frame = None
@@ -87,7 +87,7 @@ class SyntheticCamera:
     def read(self):
         state = (tuple(self.scene.shapes), self.scene.robot)
         if state != self._rendered:
-            self._frame = synthetic.render(self.scene, noise_std=3.0)
+            self._frame = self._render(self.scene, noise_std=3.0)
             self._rendered = state
         if self.covered:
             return np.zeros_like(self._frame)

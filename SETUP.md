@@ -64,7 +64,7 @@ macOS / Linux. Type the real path, not `PY`.
 | Step | Command | What you should see |
 |---|---|---|
 | Tests | `PY -m pytest` | `59 passed` |
-| Report | `PY -m jupyter notebook TymioPlanet.ipynb` | the notebook opens in the browser; "Run All" needs a run in `runs/` and the folder `calibration/` |
+| Report | `PY -m jupyter notebook Group_T03_report.ipynb` | the notebook opens in the browser; "Run All" needs a run in `runs/` and the folder `calibration/` |
 | Demo, no hardware | `PY -m tymioplanet.main --source synthetic` | a window with the field, the grid and an orange route |
 | Robot connection | `PY -m tymioplanet.control` | three lines of sensor values, then `robot link ok`; the robot does not move |
 | Camera alone | `PY -m tymioplanet.main --source 0` | the camera image with the field outlined, the grid and the route |
