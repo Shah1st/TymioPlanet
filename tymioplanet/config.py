@@ -5,8 +5,8 @@ Units: millimetres, radians, seconds, unless a name says otherwise.
 
 # --- Field: the rectangle between the inner corners of the four corner tags. ---
 # An A1 sheet, long side along x. The tags' inner corners must be exactly this far apart.
-FIELD_WIDTH_MM = 841.0  # from tag 1 to tag 2, world x axis
-FIELD_HEIGHT_MM = 594.0  # from tag 2 to tag 3, world y axis
+FIELD_WIDTH_MM = 1189.0  # from tag 1 to tag 2, world x axis
+FIELD_HEIGHT_MM = 841.0  # from tag 2 to tag 3, world y axis
 
 # --- Top-down view and grid ---
 MM_PER_PIXEL = 2.0  # resolution of the rectified top-down image
@@ -31,7 +31,7 @@ TAG_OFFSET_MM = (0.0, 0.0)
 # The tag sits above the floor, so away from the point under the camera it appears shifted
 # outwards. Set the camera height to correct this; None leaves the pose uncorrected.
 TAG_HEIGHT_MM = 55.0
-CAMERA_HEIGHT_MM = 1140
+CAMERA_HEIGHT_MM = None
 
 # --- Segmentation (anything that is not floor-coloured) ---
 BLUR_KERNEL = 5  # Gaussian blur before thresholding
@@ -48,10 +48,10 @@ BLUE_HUE = (90, 130)  # Earth: start and final goal
 # Everything else (red, black, any other colour) is an obstacle.
 
 # --- Motion (shared by the path follower and the pose filter; calibrate on the real robot) ---
-WHEELBASE_MM = 94 # distance between the wheels / old value = 94
+WHEELBASE_MM = 94.0  # distance between the wheels
 # Motor units per mm/s. 2.5 is 0.4 mm/s per unit (Thymio cheat sheet: 500 = about 20 cm/s);
 # the course Kalman exercise (LAB 8) measured 0.43478 mm/s per unit, i.e. 2.3.
-THYMIO_UNITS_PER_MM_S = 3.19
+THYMIO_UNITS_PER_MM_S = 2.6
 
 # --- Local avoidance (the sensor thresholds and speeds are in local_avoidance.py) ---
 # Front proximity sensors, left to right: position in the robot frame (x forward, y left,
@@ -61,8 +61,8 @@ PROX_RANGE_MM = 130.0  # farthest object a sensor can see
 # A sensor looking at an object of the map is ignored: the robot has to drive into the
 # planets and Earth, and the route already keeps clear of the mapped obstacles.
 # The margin covers the error of the pose and of the object's radius.
-TARGET_SEEN_MARGIN_MM = 20.0
-CORNER_FORWARD_MM = 55.0  # "half a robot length" of the corner manoeuvre
+TARGET_SEEN_MARGIN_MM = 20
+CORNER_FORWARD_MM = 120.0  # "half a robot length" of the corner manoeuvre
 TOO_CLOSE_TURN_RAD = 0.5  # turn away this far when the obstacle reads much too close
 # Back on the route when this close to it, and this much further along it than where the
 # obstacle was met, for this many control steps in a row.
