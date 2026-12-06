@@ -1,13 +1,12 @@
 # TymioPlanet
 
-Mobile Robotics (MICRO-452) final project. A Thymio leaves Earth (blue balloon), visits every
-planet (green balloons) while avoiding asteroids (red balloons and any other object), and
-returns to Earth. An overhead camera watches the field, whose corners are marked by tags.
+Mobile Robotics (MICRO-452) final project. A Thymio drives into every asteroid (green balloons, which it
+pops) while avoiding the planets (any other object), and ends on Earth (blue balloon). An overhead camera watches the field, whose corners are marked by tags.
 
 The camera takes one snapshot to build the map. After that it only tracks the robot; objects
 added later are not put on the map, the robot avoids them with its own sensors.
 
-The report is the notebook `TymioPlanet.ipynb`. Its figures are drawn from the recordings of
+The report is the notebook `Group_T03_report.ipynb`. Its figures are drawn from the recordings of
 the real robot: the latest folder in `runs/` and the folder `calibration/`. Both have to be
 committed for the notebook to run.
 
@@ -37,7 +36,7 @@ pip install -r requirements.txt
 python -m tymioplanet.main --source synthetic    no hardware needed
 python -m tymioplanet.main --source 0            webcam 0, the robot is not moved
 python -m tymioplanet.main --source 0 --robot    webcam 0, and the Thymio drives the route
-python -m jupyter notebook TymioPlanet.ipynb     the report (or open it in VS Code)
+python -m jupyter notebook Group_T03_report.ipynb     the report (or open it in VS Code)
 pytest
 ```
 
@@ -145,7 +144,7 @@ observation.pose           # Pose(x_mm, y_mm, theta_rad), or None if the robot t
 world_map = observation.world_map   # built once from the snapshot, None before it
 world_map.grid             # int8 [row, col]: 0 free, -1 obstacle; row 0 is y = 0
 world_map.grid_inflated    # same, obstacles grown by the robot radius (shown in the view)
-world_map.waypoints        # [Blob(kind, x_mm, y_mm, radius_mm)], the planets
+world_map.waypoints        # [Blob(kind, x_mm, y_mm, radius_mm)], the asteroids to reach
 world_map.home             # Blob, Earth
 ```
 

@@ -1,0 +1,11 @@
+# Left out of the submission archive (git archive): what only serves the development.
+*.md export-ignore
+tests/ export-ignore
+tymioplanet/simulation.py export-ignore
+tymioplanet/synthetic.py export-ignore
+pyproject.toml export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore
+# Only the run shown in the report goes in.
+runs/* export-ignore
+runs/20261204_143551 -export-ignore
