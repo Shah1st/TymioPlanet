@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from tymioplanet import grid, synthetic, visualize
+from tymioplanet import config, grid, synthetic, visualize
 from tymioplanet.datatypes import FREE, OCCUPIED, Pose
 from tymioplanet.synthetic import GREEN, RED, Shape
 from tymioplanet.vision import VisionSystem
@@ -22,7 +22,9 @@ def test_demo_scene_end_to_end():
     assert abs(pose.theta_rad - truth.theta_rad) < math.radians(3)
 
     world_map = observation.world_map
-    assert world_map.grid.shape == (60, 85) and world_map.grid.dtype == np.int8
+    expected_shape = (math.ceil(config.FIELD_HEIGHT_MM / config.CELL_SIZE_MM),
+                      math.ceil(config.FIELD_WIDTH_MM / config.CELL_SIZE_MM))
+    assert world_map.grid.shape == expected_shape and world_map.grid.dtype == np.int8
     assert len(world_map.obstacles) == 3  # neither the robot nor the corner tags
     assert len(world_map.waypoints) == 3
     assert math.hypot(world_map.home.x_mm - 100, world_map.home.y_mm - 110) < 10
